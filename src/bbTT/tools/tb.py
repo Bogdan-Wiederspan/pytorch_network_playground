@@ -1,7 +1,5 @@
 """
 Start tensorboard on ``$TENSORBOARD_DIR``, optionally only for the runs whose name contains a filter.
-
-Usage: ``bbtt-tb --all`` or ``bbtt-tb --filter monitoring_v2 --port 6007``.
 """
 from __future__ import annotations
 

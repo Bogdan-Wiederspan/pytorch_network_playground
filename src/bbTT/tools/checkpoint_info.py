@@ -1,7 +1,5 @@
 """
 Show what a checkpoint holds: training state, optimizer and scheduler state, and its config, optionally diffed.
-
-Usage: ``bbtt-checkpoint-info my_run --fold 0`` or ``bbtt-checkpoint-info my_run --fold 0 --diff current``.
 """
 from __future__ import annotations
 

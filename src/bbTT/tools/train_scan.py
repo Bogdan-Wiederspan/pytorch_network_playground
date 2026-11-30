@@ -1,7 +1,5 @@
 """
 Run a series of trainings that differ in config overrides: a grid, explicit points or a scan file, one after another.
-
-Usage: ``bbtt-train-scan -sn lrscan --scan optimizer_config.lr=1e-3,3e-3 --scan optimizer_config.adamw.weight_decay=1e-1,1e-2 --dry-run``
 """
 from __future__ import annotations
 

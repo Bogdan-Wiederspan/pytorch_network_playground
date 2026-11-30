@@ -3,8 +3,6 @@
 Sum the per-key counts of the ``<era>_{dataset,pid}_sizes.json`` files of a data cache into one table.
 
 The cache lives in ``$CACHE_DIR/<hash>``, the hash defaults to the one of the current ``DataConfig``.
-
-Usage: ``bbtt-sum-sizes --current`` or ``bbtt-sum-sizes [--pid] [--before-cut] [--eras 22pre 22post] [--hash <hash>]``
 """
 
 from __future__ import annotations

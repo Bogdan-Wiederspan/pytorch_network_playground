@@ -1,7 +1,5 @@
 """
 Show the feature registry: kind, dummy marker, column, era availability, and which features the current config uses.
-
-Usage: ``bbtt-features --current`` (configured features) or ``bbtt-features --all`` (whole registry).
 """
 from __future__ import annotations
 

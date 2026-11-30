@@ -1,7 +1,5 @@
 """
 List the data caches under ``$CACHE_DIR``: hash, cached eras, size, age and which one the current config uses.
-
-Usage: ``bbtt-cache-ls --all`` or ``bbtt-cache-ls --hash <hash>`` for the files of one cache.
 """
 from __future__ import annotations
 

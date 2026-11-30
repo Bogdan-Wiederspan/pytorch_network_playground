@@ -1,7 +1,5 @@
 """
 Show the cache hash of the current ``DataConfig`` and the entries it is computed from.
-
-Usage: ``bbtt-config-hash --current`` or ``bbtt-config-hash --entries`` to see why the hash is what it is.
 """
 from __future__ import annotations
 

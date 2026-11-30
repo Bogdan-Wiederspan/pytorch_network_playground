@@ -1,7 +1,5 @@
 """
 Show the cached standardization statistics (mean, std, padding per feature) of the current config.
-
-Usage: ``bbtt-stats --list`` (statistics files of the current cache) or ``bbtt-stats --show latest``.
 """
 from __future__ import annotations
 

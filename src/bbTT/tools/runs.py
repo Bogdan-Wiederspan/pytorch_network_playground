@@ -1,7 +1,5 @@
 """
 List the trainings on disk: checkpoints in ``$MODELS_DIR`` and tensorboard runs in ``$TENSORBOARD_DIR``.
-
-Usage: ``bbtt-runs --all`` or one of ``bbtt-runs --models`` / ``--exports`` / ``--tensorboard``.
 """
 from __future__ import annotations
 
