@@ -18,7 +18,7 @@ from typing import get_args
 import pandas as pd
 
 from bbTT.configs.io_config import ERAS_CHOICE
-from bbTT.tools.cli import parse_args
+from bbTT.cli import ParserBuilder
 
 ERAS: tuple[str, ...] = get_args(ERAS_CHOICE)  # chronological order of the known eras
 
@@ -101,6 +101,19 @@ def sum_sizes(files: list[pathlib.Path], before_cut: bool = False) -> pd.DataFra
     return table.rename_axis("key").set_index("category", append=True).swaplevel()
 
 
+def build_parser() -> argparse.ArgumentParser:
+    """
+    Returns:
+        argparse.ArgumentParser: The tool's parser, also read by ``bbtt-help``.
+    """
+    return ParserBuilder(
+        "pid", "before_cut", "eras", "cache_selection",
+        prog="bbtt-sum-sizes",
+        description=__doc__,
+        epilog="examples:\n  bbtt-sum-sizes --current\n  bbtt-sum-sizes --pid --eras 22pre 22post\n  bbtt-sum-sizes --before-cut --hash d20a14e52e",
+    ).parser
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     Entry point of ``bbtt-sum-sizes``.
@@ -111,19 +124,9 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    parser = argparse.ArgumentParser(prog="bbtt-sum-sizes", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--pid", action="store_true", help="sum the process id sizes instead of the dataset sizes")
-    parser.add_argument("--eras", nargs="+", choices=ERAS, help="eras to include, default: all found in the cache")
-    parser.add_argument("--before-cut", action="store_true", help="dataset sizes: count the tree entries instead of the events after the cut")
+    args = ParserBuilder.parse(build_parser(), argv)
 
-    cache = parser.add_mutually_exclusive_group()
-    cache.add_argument("--current", action="store_true", help="the cache of the current DataConfig (the default, spelled out)")
-    cache.add_argument("--hash", help="cache hash under $CACHE_DIR instead of the current one")
-
-
-    args = parse_args(parser, argv)
-
-    if args.hash is None:
+    if args.hash in (None, "current"):
         from bbTT.configs.io_config import DataConfig  # imports torch, only needed for the default
 
         args.hash = DataConfig().content_hash()

@@ -12,7 +12,7 @@ import pathlib
 
 import pandas as pd
 
-from bbTT.tools.cli import parse_args
+from bbTT.cli import ParserBuilder
 from bbTT.tools.sum_sizes import ERAS
 
 
@@ -94,6 +94,19 @@ def cache_files(cache_dir: pathlib.Path) -> pd.DataFrame:
     return pd.DataFrame.from_dict(rows, orient="index").rename_axis("file")
 
 
+def build_parser() -> argparse.ArgumentParser:
+    """
+    Returns:
+        argparse.ArgumentParser: The tool's parser, also read by ``bbtt-help``.
+    """
+    return ParserBuilder(
+        "cache_ls_selection",
+        prog="bbtt-cache-ls",
+        description=__doc__,
+        epilog="examples:\n  bbtt-cache-ls --all            # every cache, the current config's one marked with *\n  bbtt-cache-ls --hash current   # files of one cache",
+    ).parser
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     Entry point of ``bbtt-cache-ls``.
@@ -104,11 +117,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    parser = argparse.ArgumentParser(prog="bbtt-cache-ls", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--all", action="store_true", help="overview of all caches, the current config's one marked with *")
-    what.add_argument("--hash", help="files of this cache (use 'current' for the current config's hash)")
-    args = parse_args(parser, argv)
+    args = ParserBuilder.parse(build_parser(), argv)
 
     from bbTT.configs.io_config import DataConfig  # local import: keeps the bare call (help) fast
 

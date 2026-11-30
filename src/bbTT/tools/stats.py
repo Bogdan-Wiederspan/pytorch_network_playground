@@ -13,7 +13,7 @@ import pathlib
 
 import pandas as pd
 
-from bbTT.tools.cli import parse_args
+from bbTT.cli import ParserBuilder
 
 
 def statistics_files(cache_dir: pathlib.Path) -> list[pathlib.Path]:
@@ -79,6 +79,19 @@ def statistics_table(path: pathlib.Path) -> pd.DataFrame:
     )
 
 
+def build_parser() -> argparse.ArgumentParser:
+    """
+    Returns:
+        argparse.ArgumentParser: The tool's parser, also read by ``bbtt-help``.
+    """
+    return ParserBuilder(
+        "stats_selection", "hash_",
+        prog="bbtt-stats",
+        description=__doc__,
+        epilog="examples:\n  bbtt-stats --list\n  bbtt-stats --show latest\n  bbtt-stats --list --hash d20a14e52e",
+    ).parser
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     Entry point of ``bbtt-stats``.
@@ -89,14 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    parser = argparse.ArgumentParser(prog="bbtt-stats", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--list", action="store_true", help="statistics files of the current cache and their fingerprints")
-    what.add_argument("--show", metavar="FINGERPRINT", help="mean/std/padding per feature of one file, 'latest' for the newest")
-    parser.add_argument("--hash", help="cache hash under $CACHE_DIR, default: hash of the current DataConfig")
-    args = parse_args(parser, argv)
+    args = ParserBuilder.parse(build_parser(), argv)
 
-    if args.hash is None:
+    if args.hash in (None, "current"):
         from bbTT.configs.io_config import DataConfig  # local import: keeps the bare call (help) fast
 
         args.hash = DataConfig().content_hash()

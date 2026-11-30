@@ -14,7 +14,7 @@ import re
 import pandas as pd
 
 from bbTT.tools.cache_ls import directory_size, human_size
-from bbTT.tools.cli import parse_args
+from bbTT.cli import ParserBuilder
 
 # <name>_fold<k>.pt (checkpoint_path) and <name>_fold<k>.pt2 (export_pt2) share the naming scheme
 FOLD_FILE_PATTERN = re.compile(r"^(?P<name>.+)_fold(?P<fold>\d+)$")
@@ -75,6 +75,19 @@ def tensorboard_table(tensorboard_dir: pathlib.Path) -> pd.DataFrame:
     return pd.DataFrame.from_dict(rows, orient="index").rename_axis("run").sort_values("modified", ascending=False)
 
 
+def build_parser() -> argparse.ArgumentParser:
+    """
+    Returns:
+        argparse.ArgumentParser: The tool's parser, also read by ``bbtt-help``.
+    """
+    return ParserBuilder(
+        "runs_selection",
+        prog="bbtt-runs",
+        description=__doc__,
+        epilog="examples:\n  bbtt-runs --all\n  bbtt-runs --exports",
+    ).parser
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     Entry point of ``bbtt-runs``.
@@ -85,13 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    parser = argparse.ArgumentParser(prog="bbtt-runs", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--all", action="store_true", help="checkpoints, exported models and tensorboard runs")
-    what.add_argument("--models", action="store_true", help="checkpoints (.pt) in $MODELS_DIR, grouped by training name")
-    what.add_argument("--exports", action="store_true", help="exported models (.pt2) in $MODELS_DIR, grouped by training name")
-    what.add_argument("--tensorboard", action="store_true", help="runs in $TENSORBOARD_DIR")
-    args = parse_args(parser, argv)
+    args = ParserBuilder.parse(build_parser(), argv)
 
     models_dir = pathlib.Path(os.environ["MODELS_DIR"])
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):

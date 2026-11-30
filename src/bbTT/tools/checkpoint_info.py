@@ -13,7 +13,7 @@ from typing import Any
 
 import pandas as pd
 
-from bbTT.tools.cli import parse_args
+from bbTT.cli import ParserBuilder
 
 MISSING = "-"  # shown for a config field one side does not have
 
@@ -172,25 +172,35 @@ def optimizer_summary(checkpoint: dict[str, Any]) -> tuple[pd.DataFrame, dict[st
     return table, flat
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     """
-    Entry point of ``bbtt-checkpoint-info``.
+    Returns:
+        argparse.ArgumentParser: The tool's parser, also read by ``bbtt-help``.
+    """
+    return ParserBuilder(
+        "load_checkpoint", "optimizer", "config", "diff",
+        prog="bbtt-checkpoint-info",
+        description=__doc__,
+        epilog=(
+            "examples:\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0,1 --optimizer\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0 --diff current\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0 --diff other_run:1"
+        ),
+    ).parser
+
+
+def report(name: str, fold: int, args: argparse.Namespace) -> None:
+    """
+    Print the report of one checkpoint.
 
     Args:
-        argv (list[str] | None): Command line arguments without the program name.
-
-    Returns:
-        int: Exit code, 0 on success.
+        name (str): Training name, resolved via ``checkpoint_path``.
+        fold (int): Fold of the checkpoint.
+        args (argparse.Namespace): Parsed arguments (``optimizer``, ``config``, ``diff``).
     """
-    parser = argparse.ArgumentParser(prog="bbtt-checkpoint-info", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("name", help="training name (--save_model_name), resolved via checkpoint_path in $MODELS_DIR")
-    parser.add_argument("--fold", type=int, required=True, help="fold of the checkpoint")
-    parser.add_argument("--optimizer", action="store_true", help="also show optimizer param groups and scheduler state")
-    parser.add_argument("--config", action="store_true", help="also list the stored full_config, one block per sub config")
-    parser.add_argument("--diff", metavar="OTHER", help="fields that differ from OTHER: 'current' (FullConfig()) or another checkpoint 'name[:fold]'")
-    args = parse_args(parser, argv)
-
-    path, checkpoint = load_checkpoint(args.name, args.fold)
+    path, checkpoint = load_checkpoint(name, fold)
     for label, value in training_summary(path, checkpoint).items():
         print(f"{label:<22} {value}")
 
@@ -214,9 +224,27 @@ def main(argv: list[str] | None = None) -> int:
                 other, other_label = dataclasses.asdict(FullConfig()), "current config"
             else:
                 other_name, _, other_fold = args.diff.partition(":")
-                other_path, other_checkpoint = load_checkpoint(other_name, int(other_fold) if other_fold else args.fold)
+                other_path, other_checkpoint = load_checkpoint(other_name, int(other_fold) if other_fold else fold)
                 other, other_label = other_checkpoint["full_config"], str(other_path)
             diff = config_diff(checkpoint["full_config"], other).rename(columns={"left": path.name, "right": other_label})
             print(f"\nconfig diff ({len(diff)} fields differ):")
             print(diff.to_string() if len(diff) else "  none")
+
+
+def main(argv: list[str] | None = None) -> int:
+    """
+    Entry point of ``bbtt-checkpoint-info``.
+
+    Args:
+        argv (list[str] | None): Command line arguments without the program name.
+
+    Returns:
+        int: Exit code, 0 on success.
+    """
+    args = ParserBuilder.parse(build_parser(), argv)
+    # the checkpoint is named like for export/evaluate: the training name, one file per fold
+    for index, fold in enumerate(args.fold):
+        if index:
+            print()
+        report(str(args.path), fold, args)
     return 0

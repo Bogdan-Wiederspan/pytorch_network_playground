@@ -9,7 +9,7 @@ import argparse
 
 import pandas as pd
 
-from bbTT.tools.cli import parse_args
+from bbTT.cli import ParserBuilder
 
 
 def feature_table(names: list[str], prefix: str, used: set[str]) -> pd.DataFrame:
@@ -40,6 +40,19 @@ def feature_table(names: list[str], prefix: str, used: set[str]) -> pd.DataFrame
     return pd.DataFrame.from_dict(rows, orient="index").rename_axis("feature")
 
 
+def build_parser() -> argparse.ArgumentParser:
+    """
+    Returns:
+        argparse.ArgumentParser: The tool's parser, also read by ``bbtt-help``.
+    """
+    return ParserBuilder(
+        "features_selection",
+        prog="bbtt-features",
+        description=__doc__,
+        epilog="examples:\n  bbtt-features --current   # configured features in tensor column order\n  bbtt-features --all       # whole registry, configured ones marked with *",
+    ).parser
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     Entry point of ``bbtt-features``.
@@ -50,11 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    parser = argparse.ArgumentParser(prog="bbtt-features", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    what = parser.add_mutually_exclusive_group(required=True)
-    what.add_argument("--current", action="store_true", help="the features of the current DataConfig in tensor column order")
-    what.add_argument("--all", action="store_true", help="every feature of the registry, the configured ones marked with *")
-    args = parse_args(parser, argv)
+    args = ParserBuilder.parse(build_parser(), argv)
 
     from bbTT.configs.io_config import DataConfig  # local import: keeps the bare call (help) fast
     from bbTT.data_handling.features import FEATURES
