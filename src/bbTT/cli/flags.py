@@ -3,7 +3,8 @@ One function per command line flag. Each adds exactly one argument to *target*, 
 mutually exclusive group (both offer ``add_argument``). A flag has one definition, one help text and one
 validator, whatever tool uses it; groups.py bundles them, a tool only names what it takes.
 
-Functions are named after the flag; a trailing underscore avoids shadowing a builtin (``all_`` for ``--all``).
+Functions are named after the flag; a trailing underscore avoids shadowing a builtin (``all_`` for ``--all``)
+or a module of this package (``types_``, ``flags_``, ``groups_``).
 """
 from __future__ import annotations
 
@@ -124,6 +125,10 @@ def filter_(target: Target) -> None:
     target.add_argument("--filter", metavar="TEXT", default=None, help="Only the runs whose directory name contains TEXT.")
 
 
+def flags_(target: Target) -> None:
+    target.add_argument("--flags", action="store_true", help="The flags: option strings, default and help text.")
+
+
 def fold(target: Target) -> None:
     target.add_argument(
         "--fold",
@@ -132,6 +137,10 @@ def fold(target: Target) -> None:
         type=types.comma_separated(int),
         help="Comma separated list of folds, e.g. '0' or '0,1,2'. Each fold on its respective checkpoint. (default: 0)",
     )
+
+
+def groups_(target: Target) -> None:
+    target.add_argument("--groups", action="store_true", help="The groups: which flags they bundle and whether they are a selection.")
 
 
 def hash_(target: Target) -> None:
@@ -309,3 +318,11 @@ def tensorboard_name(target: Target) -> None:
 
 def tool(target: Target) -> None:
     target.add_argument("tool", nargs="?", default=None, help="Tool name with or without the bbtt- prefix: show its full help.")
+
+
+def tools(target: Target) -> None:
+    target.add_argument("--tools", action="store_true", help="The tools: which groups and flags each one takes.")
+
+
+def types_(target: Target) -> None:
+    target.add_argument("--types", action="store_true", help="The validators used as argparse type=.")

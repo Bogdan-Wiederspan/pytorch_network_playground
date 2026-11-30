@@ -12,6 +12,8 @@ from typing import Callable
 
 def positive_int(value: str) -> int:
     """
+    An integer >= 1.
+
     Args:
         value (str): Raw command line value.
 
@@ -32,6 +34,8 @@ def positive_int(value: str) -> int:
 
 def non_negative_int(value: str) -> int:
     """
+    An integer >= 0.
+
     Args:
         value (str): Raw command line value.
 
