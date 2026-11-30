@@ -158,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.args
 
+    # the consumer must load the graph with the same torch, so make the pair visible in every export log
+    logger_inst.info(f"Export with python {sys.executable} and torch {torch.__version__}")
     paths = resolve_models_path(args.path, args.fold)
 
     # resolved paths already carry the fold suffix, the export adds it again based on the plain model name
