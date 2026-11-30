@@ -10,6 +10,7 @@ import pandas as pd
 
 from bbTT.configs.io_config import ERAS_CHOICE
 from bbTT.cli import ParserBuilder
+from bbTT.tools import render
 
 ERAS: tuple[str, ...] = get_args(ERAS_CHOICE)  # chronological order of the known eras
 
@@ -126,16 +127,16 @@ def main(argv: list[str] | None = None) -> int:
         args.hash = DataConfig().content_hash()
     cache_dir = pathlib.Path(os.environ["CACHE_DIR"]) / args.hash
     files = find_sizes_files(cache_dir, kind="pid" if args.pid else "dataset", eras=args.eras)
-    print(f"cache: {cache_dir}")
-
+    kind = "pid" if args.pid else "dataset"
     table = sum_sizes(files, before_cut=args.before_cut)
 
     formatters = {column: "{:_}".format for column in table.columns}
     with pd.option_context("display.max_rows", None, "display.width", None):
         if table.index.get_level_values("category").nunique() == 1:  # process ids: no categories
-            print(table.droplevel("category").to_string(formatters=formatters))
+            print(render.table(table.droplevel("category"), f"{kind} sizes of {cache_dir}", formatters=formatters))
         else:
-            print(table.to_string(formatters=formatters))
-            print("\nsubtotals:")
-            print(table.groupby(level="category").sum().sort_values("total", ascending=False).to_string(formatters=formatters))
+            print(render.table(table, f"{kind} sizes of {cache_dir}", formatters=formatters))
+            subtotals = table.groupby(level="category").sum().sort_values("total", ascending=False)
+            print()
+            print(render.table(subtotals, "subtotals per category", formatters=formatters))
     return 0

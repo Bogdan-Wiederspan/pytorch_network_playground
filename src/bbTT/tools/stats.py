@@ -9,6 +9,7 @@ import pathlib
 import pandas as pd
 
 from bbTT.cli import ParserBuilder
+from bbTT.tools import render
 
 
 def statistics_files(cache_dir: pathlib.Path) -> list[pathlib.Path]:
@@ -107,15 +108,13 @@ def main(argv: list[str] | None = None) -> int:
     files = statistics_files(cache_dir)
     if not files:
         parser.error(f"no training_statistics_*.json in {cache_dir}")
-    print(f"cache: {cache_dir}")
 
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None, "display.float_format", "{:.6g}".format):
         if args.list:
-            print(overview(files).to_string())
+            print(render.table(overview(files), f"statistics files in {cache_dir}"))
         else:
             matches = files[:1] if args.show == "latest" else [path for path in files if fingerprint_of(path) == args.show]
             if not matches:
                 parser.error(f"no statistics file with fingerprint '{args.show}', known: {', '.join(map(fingerprint_of, files))}")
-            print(f"file: {matches[0].name}")
-            print(statistics_table(matches[0]).to_string())
+            print(render.table(statistics_table(matches[0]), f"{matches[0].name} in {cache_dir}"))
     return 0

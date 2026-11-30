@@ -5,6 +5,7 @@ import argparse
 import pandas as pd
 
 from bbTT.cli import ParserBuilder
+from bbTT.tools import render
 
 
 def feature_table(names: list[str], prefix: str, used: set[str]) -> pd.DataFrame:
@@ -66,11 +67,14 @@ def main(argv: list[str] | None = None) -> int:
     config = DataConfig()
     used = [*config.continuous_features, *config.categorical_features]
     names = list(FEATURES) if args.all else used
-    print(f"eras: {' '.join(config.eras)}  production: {config.production}  configured: {len(config.continuous_features)} continuous, {len(config.categorical_features)} categorical")
+    title = (
+        f"{'configured features' if args.current else 'feature registry'}: eras {' '.join(config.eras)}, production {config.production}, "
+        f"configured {len(config.continuous_features)} continuous + {len(config.categorical_features)} categorical"
+    )
 
     table = feature_table(names, prefix=config.data_prefix, used=set(used))
     if args.current:
         table = table.drop(columns="used")  # every listed feature is used
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):
-        print(table.to_string())
+        print(render.table(table, title))
     return 0

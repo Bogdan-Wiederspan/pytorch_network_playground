@@ -10,6 +10,7 @@ import pandas as pd
 
 from bbTT.tools.cache_ls import directory_size, human_size
 from bbTT.cli import ParserBuilder
+from bbTT.tools import render
 
 # <name>_fold<k>.pt (checkpoint_path) and <name>_fold<k>.pt2 (export_pt2) share the naming scheme
 FOLD_FILE_PATTERN = re.compile(r"^(?P<name>.+)_fold(?P<fold>\d+)$")
@@ -98,17 +99,14 @@ def main(argv: list[str] | None = None) -> int:
     models_dir = pathlib.Path(os.environ["MODELS_DIR"])
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):
         if args.all or args.models:
-            print(f"checkpoints: {models_dir}")
-            print(models_table(models_dir, suffix=".pt").to_string())
+            print(render.table(models_table(models_dir, suffix=".pt"), f"checkpoints in {models_dir}"))
         if args.all:
             print()
         if args.all or args.exports:
-            print(f"exports: {models_dir}")
-            print(models_table(models_dir, suffix=".pt2").to_string())
+            print(render.table(models_table(models_dir, suffix=".pt2"), f"exports in {models_dir}"))
         if args.all:
             print()
         if args.all or args.tensorboard:
             tensorboard_dir = pathlib.Path(os.environ["TENSORBOARD_DIR"])
-            print(f"tensorboard: {tensorboard_dir}")
-            print(tensorboard_table(tensorboard_dir).to_string())
+            print(render.table(tensorboard_table(tensorboard_dir), f"tensorboard runs in {tensorboard_dir}"))
     return 0

@@ -8,6 +8,7 @@ import pandas as pd
 
 from bbTT.cli import ParserBuilder, types
 from bbTT.cli.builder import FLAGS, GROUPS
+from bbTT.tools import render
 
 
 def flag_table() -> pd.DataFrame:
@@ -132,7 +133,6 @@ def main(argv: list[str] | None = None) -> int:
         for title, wanted, table in sections:
             if wanted or args.all:
                 frame = table()
-                print(f"{title} ({len(frame)}):")
-                print(format_flags(frame) if title == "flags" else textwrap.indent(frame.to_string(), "  "))
+                print(render.block(f"{title} ({len(frame)})", format_flags(frame).splitlines()) if title == "flags" else render.table(frame, title))
                 print()
     return 0

@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 
 from bbTT.cli import ParserBuilder
+from bbTT.tools import render
 
 MISSING = "-"  # shown for a config field one side does not have
 
@@ -106,8 +107,8 @@ def format_config(config: dict[str, Any]) -> str:
     for name, sub_config in stringify_keys(config).items():
         settings = flatten(sub_config) if sub_config else {}
         width = max((len(key) for key in settings), default=0)
-        lines = [f"  {key:<{width}}  {value}" for key, value in settings.items()] or ["  (empty)"]
-        blocks.append("\n".join([f"[{name}]", *lines]))
+        lines = [f"{key:<{width}}  {value}" for key, value in settings.items()] or ["(empty)"]
+        blocks.append(render.block(name, lines))
     return "\n\n".join(blocks)
 
 
@@ -196,20 +197,19 @@ def report(name: str, fold: int, args: argparse.Namespace) -> None:
         args (argparse.Namespace): Parsed arguments (``optimizer``, ``config``, ``diff``).
     """
     path, checkpoint = load_checkpoint(name, fold)
-    for label, value in training_summary(path, checkpoint).items():
-        print(f"{label:<22} {value}")
+    summary = training_summary(path, checkpoint)
+    print(render.block(f"checkpoint {path.name}", [f"{label:<22} {value}" for label, value in summary.items()]))
 
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):
         if args.optimizer:
             groups, scheduler = optimizer_summary(checkpoint)
-            print("\noptimizer param groups:")
-            print(groups.to_string())
-            print("\nscheduler state:")
-            for key, value in scheduler.items():
-                print(f"  {key:<30} {value}")
+            print()
+            print(render.table(groups, "optimizer param groups"))
+            print()
+            print(render.block("scheduler state", [f"{key:<30} {value}" for key, value in scheduler.items()]))
 
         if args.config:
-            print("\nfull_config:\n")
+            print()
             print(format_config(checkpoint["full_config"]))
 
         if args.diff is not None:
@@ -222,8 +222,8 @@ def report(name: str, fold: int, args: argparse.Namespace) -> None:
                 other_path, other_checkpoint = load_checkpoint(other_name, int(other_fold) if other_fold else fold)
                 other, other_label = other_checkpoint["full_config"], str(other_path)
             diff = config_diff(checkpoint["full_config"], other).rename(columns={"left": path.name, "right": other_label})
-            print(f"\nconfig diff ({len(diff)} fields differ):")
-            print(diff.to_string() if len(diff) else "  none")
+            print()
+            print(render.table(diff, "config diff, fields that differ"))
 
 
 def main(argv: list[str] | None = None) -> int:

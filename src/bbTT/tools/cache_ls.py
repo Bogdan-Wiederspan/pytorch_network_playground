@@ -8,6 +8,7 @@ import pathlib
 import pandas as pd
 
 from bbTT.cli import ParserBuilder
+from bbTT.tools import render
 from bbTT.tools.sum_sizes import ERAS
 
 
@@ -121,12 +122,10 @@ def main(argv: list[str] | None = None) -> int:
 
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):
         if args.all:
-            print(f"cache root: {cache_root}")
-            print(cache_overview(cache_root, current_hash).to_string())
+            print(render.table(cache_overview(cache_root, current_hash), f"caches in {cache_root}"))
         else:
             cache_dir = cache_root / (current_hash if args.hash == "current" else args.hash)
             if not cache_dir.is_dir():
                 parser.error(f"no cache at {cache_dir}")
-            print(f"cache: {cache_dir}")
-            print(cache_files(cache_dir).to_string())
+            print(render.table(cache_files(cache_dir), f"files in {cache_dir}"))
     return 0
