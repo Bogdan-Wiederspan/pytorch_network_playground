@@ -15,7 +15,7 @@ from bbTT.data_handling import io
 from bbTT.data_handling.preprocessing import k_fold
 from bbTT.models.utils.append_layers import HEAD_CHOICE
 from bbTT.monitoring.logger.logger import get_logger
-from bbTT.utils.parser import ParserBuilder
+from bbTT.cli import ParserBuilder
 
 logger_inst = get_logger(__name__)
 
@@ -165,24 +165,9 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    if argv is None:
-        argv = sys.argv[1:]
-    parser = ParserBuilder(
-        "load_checkpoint",
-        "activation_fn",
-        "head",
-        "save_path",
-        "evaluate_choices",
-        "batching",
-        "num_threading",
-        description="Evaluate a model checkpoint on the test, training or validation set of its input data.",
-        epilog=(
-            "example:\n"
-            '    bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096 -s_dst my_first_run'
-        ),
-        argv=argv or ["--help"],
-    )
-    args = parser.args
+    from bbTT.tools.evaluate import build_parser  # the command line of this entry point is defined with the tool
+
+    args = ParserBuilder.parse(build_parser(), argv)
     model_name = args.path.stem
 
     if args.num_threads > 0:

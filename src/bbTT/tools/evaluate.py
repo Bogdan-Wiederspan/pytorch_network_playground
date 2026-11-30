@@ -1,9 +1,24 @@
 """
 Run a trained checkpoint over its test, training or validation data and save the scores for the plots.
-
-Usage: ``bbtt-evaluate --checkpoint_src my_run_fold0.pt --fold 0 --evaluate_on test --batch_size 4096 --save_dst my_run``.
 """
 from __future__ import annotations
+
+import argparse
+
+from bbTT.cli import ParserBuilder
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """
+    Returns:
+        argparse.ArgumentParser: The tool's parser; ``bbTT.evaluation.evaluate.main`` parses with it.
+    """
+    return ParserBuilder(
+        "load_checkpoint", "add_activation", "head", "save_dst", "evaluate_on", "batch_size", "num_threads",
+        prog="bbtt-evaluate",
+        description=__doc__,
+        epilog='example:\n  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096 -s_dst my_first_run',
+    ).parser
 
 
 def main(argv: list[str] | None = None) -> int:

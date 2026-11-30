@@ -9,7 +9,7 @@ import torch
 from bbTT.checkpoint.loading import rebuild_checkpoint_information
 from bbTT.models.utils.append_layers import ACTIVATION_CHOICE, HEAD_CHOICE, AddActFnToModel, SelectHead
 from bbTT.monitoring.logger.logger import get_logger
-from bbTT.utils.parser import ParserBuilder
+from bbTT.cli import ParserBuilder
 
 logger_inst = get_logger(__name__)
 
@@ -146,17 +146,9 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    if argv is None:
-        argv = sys.argv[1:]
-    parser = ParserBuilder(
-        "load_checkpoint",
-        "head",
-        "activation_fn",
-        description="Export a model checkpoint to torch-export (.pt2) with a dynamic batch dimension.",
-        epilog="example:\n  bbtt-export --checkpoint_src my_first_run --fold 0",
-        argv=argv or ["--help"],
-    )
-    args = parser.args
+    from bbTT.tools.export import build_parser  # the command line of this entry point is defined with the tool
+
+    args = ParserBuilder.parse(build_parser(), argv)
 
     # the consumer must load the graph with the same torch, so make the pair visible in every export log
     logger_inst.info(f"Export with python {sys.executable} and torch {torch.__version__}")

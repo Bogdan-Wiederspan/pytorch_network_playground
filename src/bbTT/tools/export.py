@@ -3,14 +3,15 @@ Export a trained checkpoint to torch-export (.pt2) with a dynamic batch dimensio
 
 With ``EXPORT_PYTHON`` set in config.sh the export runs under that interpreter (after sourcing ``EXPORT_SETUP``
 if set), so the graph is written by the torch version of the framework that will load it.
-
-Usage: ``bbtt-export --checkpoint_src my_run --fold 0,1,2`` (options: ``--head``, ``--add_activation``).
 """
 from __future__ import annotations
 
+import argparse
 import os
 import pathlib
 import sys
+
+from bbTT.cli import ParserBuilder
 
 EXPORT_MODULE = "bbTT.evaluation.export.pt2"
 REEXEC_MARKER = "BBTT_EXPORT_REEXEC"  # set in the child so it never re-execs again
@@ -40,6 +41,19 @@ def exec_under_export_python(argv: list[str], python: str, setup: str | None) ->
         os.execve("/bin/bash", ["bash", "-c", script, setup, python, *argv], env)
     else:
         os.execve(python, [python, "-m", EXPORT_MODULE, *argv], env)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    """
+    Returns:
+        argparse.ArgumentParser: The tool's parser; ``bbTT.evaluation.export.pt2.main`` parses with it.
+    """
+    return ParserBuilder(
+        "load_checkpoint", "head", "add_activation",
+        prog="bbtt-export",
+        description=__doc__,
+        epilog="example:\n  bbtt-export -c_src my_first_run --fold 0,1",
+    ).parser
 
 
 def main(argv: list[str] | None = None) -> int:

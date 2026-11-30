@@ -368,39 +368,24 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    from bbTT.utils.parser import ParserBuilder
+    from bbTT.cli import ParserBuilder
+    from bbTT.tools.train import build_parser  # the command line of this entry point is defined with the tool
 
-    if argv is None:
-        argv = sys.argv[1:]
-    parser = ParserBuilder(
-        "tensorboard",
-        "save_model_name",
-        "cache",
-        "resume",
-        description="Train the HH -> bbtautau DNN with the configuration in bbTT/configs.",
-        epilog=(
-            "examples:\n"
-            "  bbtt-train -tn my_first_run -sn my_first_run -rc\n"
-            "  bbtt-train -tn my_first_run -r my_first_run_fold0 -o training_config.max_train_iteration -cs longer\n"
-            "  bbtt-train -tn scan_lr3e-3 -sn scan_lr3e-3 -o optimizer_config.lr=3e-3 scheduler_config.half_cosine.T_max=19900"
-            "\nto see all overwrite add --list-overrides"
-        ),
-        argv=argv or ["--help"],
-    )
+    args = ParserBuilder.parse(build_parser(), argv)
 
     # print every possible overwrite option
-    if parser.args.list_overrides:
+    if args.list_overrides:
         print(format_overrides(FullConfig()))
         return 0
 
     train(
-        rebuild_cache=parser.args.rebuild_cache,
-        save_cache=parser.args.save_cache,
-        tensorboard_name=parser.args.tensorboard_name,
-        checkpoint_suffix=parser.args.checkpoint_suffix,
-        save_model_name=parser.args.save_model_name,
-        resume=parser.args.resume,
-        overrides=parser.args.overrides,
+        rebuild_cache=args.rebuild_cache,
+        save_cache=args.save_cache,
+        tensorboard_name=args.tensorboard_name,
+        checkpoint_suffix=args.checkpoint_suffix,
+        save_model_name=args.save_model_name,
+        resume=args.resume,
+        overrides=args.overrides,
     )
     return 0
 
