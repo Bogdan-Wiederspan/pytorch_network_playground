@@ -1,0 +1,311 @@
+"""
+One function per command line flag. Each adds exactly one argument to *target*, which is a parser or a
+mutually exclusive group (both offer ``add_argument``). A flag has one definition, one help text and one
+validator, whatever tool uses it; groups.py bundles them, a tool only names what it takes.
+
+Functions are named after the flag; a trailing underscore avoids shadowing a builtin (``all_`` for ``--all``).
+"""
+from __future__ import annotations
+
+import argparse
+import pathlib
+
+from bbTT.cli import types
+from bbTT.data_handling.eras import ERAS
+
+Target = argparse._ActionsContainer  # ArgumentParser or the object returned by add_mutually_exclusive_group
+
+
+def add_activation(target: Target) -> None:
+    target.add_argument(
+        "--add_activation",
+        default="identity",
+        choices=["sigmoid", "softmax", "identity"],
+        help=(
+            "Extra activation function appended on the selected head. Only sensible on top of the "
+            "'logits' head, otherwise the output is activated twice. (default: identity)"
+        ),
+    )
+
+
+def all_(target: Target) -> None:
+    target.add_argument("--all", action="store_true", help="Everything instead of a selection: all caches, all runs, the whole registry.")
+
+
+def batch_size(target: Target) -> None:
+    target.add_argument(
+        "--batch_size",
+        "-bs",
+        type=types.positive_int,
+        required=True,
+        help="Batch size of the event loop. When memory is a problem reduce it first.",
+    )
+
+
+def before_cut(target: Target) -> None:
+    target.add_argument("--before-cut", action="store_true", help="Dataset sizes: count the tree entries instead of the events after the cut.")
+
+
+def bind_all(target: Target) -> None:
+    target.add_argument("--bind-all", action="store_true", help="Tensorboard listens on all interfaces instead of localhost only.")
+
+
+def checkpoint_src(target: Target) -> None:
+    target.add_argument(
+        "--checkpoint_src",
+        "-c_src",
+        dest="path",
+        type=pathlib.Path,
+        required=True,
+        help="Checkpoint to load: the training name (--save_model_name), looked up as ${MODELS_DIR}/<name>_fold<k>.pt, or a path.",
+    )
+
+
+def checkpoint_suffix(target: Target) -> None:
+    target.add_argument(
+        "--checkpoint_suffix",
+        "-cs",
+        default=None,
+        help=(
+            "Free text appended to the checkpoint name as '<name>-<suffix>', e.g. a note what this run tries. "
+            "Works for fresh trainings and resumes, where the resume tag is kept. (default: none)"
+        ),
+    )
+
+
+def config(target: Target) -> None:
+    target.add_argument("--config", action="store_true", help="Also list the stored full_config, one block per sub config.")
+
+
+def current(target: Target) -> None:
+    target.add_argument("--current", action="store_true", help="The current DataConfig: its cache hash, its features, its cache.")
+
+
+def diff(target: Target) -> None:
+    target.add_argument(
+        "--diff",
+        metavar="OTHER",
+        default=None,
+        help="Config fields that differ from OTHER: 'current' (FullConfig of the code) or another checkpoint 'name[:fold]'.",
+    )
+
+
+def dry_run(target: Target) -> None:
+    target.add_argument("--dry-run", action="store_true", help="Validate and list what would run, run nothing.")
+
+
+def entries(target: Target) -> None:
+    target.add_argument("--entries", action="store_true", help="Also print the cache entries the hash is computed from (json).")
+
+
+def eras(target: Target) -> None:
+    target.add_argument("--eras", nargs="+", choices=tuple(ERAS), default=None, help="Eras to include. (default: all found)")
+
+
+def evaluate_on(target: Target) -> None:
+    target.add_argument(
+        "--evaluate_on",
+        "-e",
+        default=["test"],
+        type=types.comma_separated(str, allowed=("test", "training", "validation")),
+        help="Comma separated list of datasets to evaluate on: test, training, validation. (default: test)",
+    )
+
+
+def exports(target: Target) -> None:
+    target.add_argument("--exports", action="store_true", help="Exported models (.pt2) in $MODELS_DIR, grouped by training name.")
+
+
+def file_(target: Target) -> None:
+    target.add_argument("--file", type=pathlib.Path, default=None, help="Scan file with 'grid', 'points' and 'overrides' (json).")
+
+
+def filter_(target: Target) -> None:
+    target.add_argument("--filter", metavar="TEXT", default=None, help="Only the runs whose directory name contains TEXT.")
+
+
+def fold(target: Target) -> None:
+    target.add_argument(
+        "--fold",
+        "-f",
+        default=[0],
+        type=types.comma_separated(int),
+        help="Comma separated list of folds, e.g. '0' or '0,1,2'. Each fold on its respective checkpoint. (default: 0)",
+    )
+
+
+def hash_(target: Target) -> None:
+    target.add_argument("--hash", default=None, help="Cache hash under $CACHE_DIR; 'current' for the current DataConfig's hash. (default: current)")
+
+
+def head(target: Target) -> None:
+    target.add_argument(
+        "--head",
+        default="probabilities",
+        choices=["logits", "probabilities", "binned"],
+        help=(
+            "Which head of the model is used as output. The model's forward returns logits, every head is a "
+            "mapping of them (see BaseModel.HEADS); 'binned' exists only for binned models. (default: probabilities)"
+        ),
+    )
+
+
+def list_(target: Target) -> None:
+    target.add_argument("--list", action="store_true", help="List the entries and what their fingerprints say.")
+
+
+def list_overrides(target: Target) -> None:
+    target.add_argument(
+        "--list-overrides",
+        dest="list_overrides",
+        action="store_true",
+        default=False,
+        help="Print all config paths --override accepts, with their current code values, and exit.",
+    )
+
+
+def models(target: Target) -> None:
+    target.add_argument("--models", action="store_true", help="Checkpoints (.pt) in $MODELS_DIR, grouped by training name.")
+
+
+def num_threads(target: Target) -> None:
+    target.add_argument(
+        "--num_threads",
+        "-nt",
+        default=0,
+        type=types.non_negative_int,
+        help="Number of torch threads. 0 keeps the torch default (all available). (default: 0)",
+    )
+
+
+def optimizer(target: Target) -> None:
+    target.add_argument("--optimizer", action="store_true", help="Also show the optimizer param groups and the scheduler state.")
+
+
+def override(target: Target) -> None:
+    target.add_argument(
+        "--override",
+        "-o",
+        dest="overrides",
+        nargs="*",
+        default=[],
+        metavar="PATH[=VALUE]",
+        help=(
+            "Config overrides, applied last. 'PATH=VALUE' sets a field, e.g. 'optimizer_config.lr=3e-3' "
+            "(fresh training and resume). A plain 'PATH', e.g. 'training_config.max_train_iteration' or a whole "
+            "'record_config', takes the current code value instead of the checkpoint one (resume only). "
+            "In a scan they are shared by all points, applied first."
+        ),
+    )
+
+
+def pid(target: Target) -> None:
+    target.add_argument("--pid", action="store_true", help="The process id sizes instead of the dataset sizes.")
+
+
+def point(target: Target) -> None:
+    target.add_argument(
+        "--point",
+        action="append",
+        nargs="+",
+        default=[],
+        metavar="PATH=VALUE",
+        help="One explicit point (several PATH=VALUE), repeat for more; added to the grid points.",
+    )
+
+
+def port(target: Target) -> None:
+    target.add_argument("--port", type=types.positive_int, default=6006, help="Port tensorboard listens on. (default: 6006)")
+
+
+def print_commands(target: Target) -> None:
+    target.add_argument("--print-commands", action="store_true", help="Validate and print one bbtt-train call per point (e.g. for a batch system), train nothing.")
+
+
+def rebuild_cache(target: Target) -> None:
+    target.add_argument(
+        "--rebuild_cache",
+        "-rc",
+        action="store_true",
+        default=False,
+        help=(
+            "Rebuild the preprocessed data instead of reading it from the cache. In a scan only the first point of "
+            "every data config rebuilds, the others read it. (default: use cache)"
+        ),
+    )
+
+
+def resume(target: Target) -> None:
+    target.add_argument(
+        "--resume",
+        "-r",
+        default=None,
+        help=(
+            "Continue a training from this checkpoint (name in MODELS_DIR or path). Only the fold of the "
+            "checkpoint is trained. The checkpoint config is used; see --override. (default: fresh training)"
+        ),
+    )
+
+
+def save_cache(target: Target) -> None:
+    target.add_argument(
+        "--no_save_cache",
+        "-ns",
+        dest="save_cache",
+        action="store_false",
+        help="Do not write the preprocessed data to the cache. (default: write cache)",
+    )
+
+
+def save_dst(target: Target) -> None:
+    target.add_argument(
+        "--save_dst",
+        "-s_dst",
+        type=types.output_path_in_evaluation_dir,
+        required=True,
+        help="Destination of the saved scores. A relative path is placed in EVALUATION_DIR, an absolute path is used as is; the suffix becomes .pt.",
+    )
+
+
+def save_model_name(target: Target) -> None:
+    target.add_argument(
+        "--save_model_name",
+        "-sn",
+        default=None,
+        help=(
+            "Name the checkpoints are written under: ${MODELS_DIR}/<name>_fold<k>.pt. Required for a fresh "
+            "training. On a resume it defaults to '<resumed checkpoint name>-resume-<tag>'. In a scan it is the "
+            "base name, every point gets '<name>-<tag>'. (default: None)"
+        ),
+    )
+
+
+def scan(target: Target) -> None:
+    target.add_argument(
+        "--scan",
+        action="append",
+        default=[],
+        metavar="PATH=V1,V2,...",
+        help="Values of one path, repeat for more paths; the points are the cartesian product. Commas inside brackets belong to the value: 'a.b=(1,2),(3,4)'.",
+    )
+
+
+def show(target: Target) -> None:
+    target.add_argument("--show", metavar="FINGERPRINT", default=None, help="Show one entry by its fingerprint, 'latest' for the newest.")
+
+
+def tensorboard(target: Target) -> None:
+    target.add_argument("--tensorboard", action="store_true", help="Runs in $TENSORBOARD_DIR.")
+
+
+def tensorboard_name(target: Target) -> None:
+    target.add_argument(
+        "--tensorboard_name",
+        "-tn",
+        default=None,
+        help="Name of the tensorboard run. If not given a name is generated. In a scan it is the base name. (default: generated)",
+    )
+
+
+def tool(target: Target) -> None:
+    target.add_argument("tool", nargs="?", default=None, help="Tool name with or without the bbtt- prefix: show its full help.")
