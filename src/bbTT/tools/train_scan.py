@@ -1,6 +1,3 @@
-"""
-Run a series of trainings that differ in config overrides: a grid, explicit points or a scan file, one after another.
-"""
 from __future__ import annotations
 
 import argparse
@@ -321,7 +318,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "tensorboard_name", "checkpoint_naming", "cache", "override", "scan_sources", "dry_run", "print_commands",
         prog="bbtt-train-scan",
-        description=__doc__,
+        description="Run a series of trainings that differ in config overrides: a grid, explicit points or a scan file, one after another.",
         epilog=(
             "scan semantics:\n"
             "  -sn/-tn are base names, every point gets '<base>-<tag>' with the tag built from its scanned values;\n"

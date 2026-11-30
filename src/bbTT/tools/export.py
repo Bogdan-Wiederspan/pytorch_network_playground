@@ -1,9 +1,3 @@
-"""
-Export a trained checkpoint to torch-export (.pt2) with a dynamic batch dimension, one file per fold.
-
-With ``EXPORT_PYTHON`` set in config.sh the export runs under that interpreter (after sourcing ``EXPORT_SETUP``
-if set), so the graph is written by the torch version of the framework that will load it.
-"""
 from __future__ import annotations
 
 import argparse
@@ -51,7 +45,10 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "load_checkpoint", "head", "add_activation",
         prog="bbtt-export",
-        description=__doc__,
+        description=(
+            "Export a trained checkpoint to torch-export (.pt2) with a dynamic batch dimension, one file per fold.\n\n"
+            "With EXPORT_PYTHON set in config.sh the export runs under that interpreter (after sourcing EXPORT_SETUP if set), so the graph is written by the torch version of the framework that will load it."
+        ),
         epilog="example:\n  bbtt-export -c_src my_first_run --fold 0,1",
     ).parser
 

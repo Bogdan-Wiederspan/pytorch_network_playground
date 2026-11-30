@@ -1,6 +1,3 @@
-"""
-List the data caches under ``$CACHE_DIR``: hash, cached eras, size, age and which one the current config uses.
-"""
 from __future__ import annotations
 
 import argparse
@@ -100,7 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "cache_ls_selection",
         prog="bbtt-cache-ls",
-        description=__doc__,
+        description="List the data caches under $CACHE_DIR: hash, cached eras, size, age and which one the current config uses.",
         epilog="examples:\n  bbtt-cache-ls --all            # every cache, the current config's one marked with *\n  bbtt-cache-ls --hash current   # files of one cache",
     ).parser
 

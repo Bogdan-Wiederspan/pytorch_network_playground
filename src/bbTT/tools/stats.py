@@ -1,6 +1,3 @@
-"""
-Show the cached standardization statistics (mean, std, padding per feature) of the current config.
-"""
 from __future__ import annotations
 
 import argparse
@@ -85,7 +82,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "stats_selection", "hash_",
         prog="bbtt-stats",
-        description=__doc__,
+        description="Show the cached standardization statistics (mean, std, padding per feature) of the current config.",
         epilog="examples:\n  bbtt-stats --list\n  bbtt-stats --show latest\n  bbtt-stats --list --hash d20a14e52e",
     ).parser
 

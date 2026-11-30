@@ -1,6 +1,3 @@
-"""
-Show what a checkpoint holds: training state, optimizer and scheduler state, and its config, optionally diffed.
-"""
 from __future__ import annotations
 
 import argparse
@@ -178,7 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "load_checkpoint", "optimizer", "config", "diff",
         prog="bbtt-checkpoint-info",
-        description=__doc__,
+        description="Show what a checkpoint holds: training state, optimizer and scheduler state, and its config, optionally diffed.",
         epilog=(
             "examples:\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0\n"

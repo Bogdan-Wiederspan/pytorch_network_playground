@@ -1,6 +1,3 @@
-"""
-Run a trained checkpoint over its test, training or validation data and save the scores for the plots.
-"""
 from __future__ import annotations
 
 import argparse
@@ -16,7 +13,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "load_checkpoint", "add_activation", "head", "save_dst", "evaluate_on", "batch_size", "num_threads",
         prog="bbtt-evaluate",
-        description=__doc__,
+        description="Run a trained checkpoint over its test, training or validation data and save the scores for the plots.",
         epilog='example:\n  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096 -s_dst my_first_run',
     ).parser
 

@@ -1,6 +1,3 @@
-"""
-List the trainings on disk: checkpoints in ``$MODELS_DIR`` and tensorboard runs in ``$TENSORBOARD_DIR``.
-"""
 from __future__ import annotations
 
 import argparse
@@ -81,7 +78,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "runs_selection",
         prog="bbtt-runs",
-        description=__doc__,
+        description="List the trainings on disk: checkpoints in $MODELS_DIR and tensorboard runs in $TENSORBOARD_DIR.",
         epilog="examples:\n  bbtt-runs --all\n  bbtt-runs --exports",
     ).parser
 

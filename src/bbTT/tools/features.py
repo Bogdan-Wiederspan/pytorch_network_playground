@@ -1,6 +1,3 @@
-"""
-Show the feature registry: kind, dummy marker, column, era availability, and which features the current config uses.
-"""
 from __future__ import annotations
 
 import argparse
@@ -46,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "features_selection",
         prog="bbtt-features",
-        description=__doc__,
+        description="Show the feature registry: kind, dummy marker, column, era availability, and which features the current config uses.",
         epilog="examples:\n  bbtt-features --current   # configured features in tensor column order\n  bbtt-features --all       # whole registry, configured ones marked with *",
     ).parser
 

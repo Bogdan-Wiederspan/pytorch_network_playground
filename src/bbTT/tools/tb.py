@@ -1,6 +1,3 @@
-"""
-Start tensorboard on ``$TENSORBOARD_DIR``, optionally only for the runs whose name contains a filter.
-"""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +15,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "tb_selection", "port", "bind_all",
         prog="bbtt-tb",
-        description=__doc__,
+        description="Start tensorboard on $TENSORBOARD_DIR, optionally only for the runs whose name contains a filter.",
         epilog="examples:\n  bbtt-tb --all\n  bbtt-tb --filter monitoring_v2 --port 6007",
     ).parser
 

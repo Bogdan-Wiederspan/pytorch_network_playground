@@ -1,6 +1,3 @@
-"""
-List the bbtt-* command line tools with a short description and their usage, or show the full help of one tool.
-"""
 from __future__ import annotations
 
 import argparse
@@ -37,10 +34,10 @@ def description_line(parser: argparse.ArgumentParser) -> str:
         parser (argparse.ArgumentParser): A tool's parser.
 
     Returns:
-        str: First line of its description, inline code markers removed.
+        str: First line of its description.
     """
     first = (parser.description or "").strip().splitlines()
-    return first[0].replace("``", "") if first else ""
+    return first[0] if first else ""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -51,7 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "tool",
         prog="bbtt-help",
-        description=__doc__,
+        description="List the bbtt-* command line tools with a short description and their usage, or show the full help of one tool.",
         epilog="examples:\n  bbtt-help\n  bbtt-help sum-sizes",
     ).parser
 

@@ -1,10 +1,3 @@
-
-"""
-Sum the per-key counts of the ``<era>_{dataset,pid}_sizes.json`` files of a data cache into one table.
-
-The cache lives in ``$CACHE_DIR/<hash>``, the hash defaults to the one of the current ``DataConfig``.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -107,7 +100,10 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "pid", "before_cut", "eras", "cache_selection",
         prog="bbtt-sum-sizes",
-        description=__doc__,
+        description=(
+            "Sum the per-key counts of the <era>_{dataset,pid}_sizes.json files of a data cache into one table.\n\n"
+            "The cache lives in $CACHE_DIR/<hash>, the hash defaults to the one of the current DataConfig."
+        ),
         epilog="examples:\n  bbtt-sum-sizes --current\n  bbtt-sum-sizes --pid --eras 22pre 22post\n  bbtt-sum-sizes --before-cut --hash d20a14e52e",
     ).parser
 

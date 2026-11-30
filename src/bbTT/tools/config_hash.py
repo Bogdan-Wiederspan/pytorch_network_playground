@@ -1,6 +1,3 @@
-"""
-Show the cache hash of the current ``DataConfig`` and the entries it is computed from.
-"""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +16,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "current", "entries",
         prog="bbtt-config-hash",
-        description=__doc__,
+        description="Show the cache hash of the current DataConfig and the entries it is computed from.",
         epilog="examples:\n  bbtt-config-hash --current\n  bbtt-config-hash --entries   # why the hash is what it is",
     ).parser
 

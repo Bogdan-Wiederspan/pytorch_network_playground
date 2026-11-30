@@ -1,6 +1,3 @@
-"""
-Train the DNN with the configuration in ``bbTT/configs``, optionally resuming a checkpoint with overrides.
-"""
 from __future__ import annotations
 
 import argparse
@@ -16,7 +13,7 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "tensorboard_name", "checkpoint_naming", "cache", "resume", "list_overrides", "override",
         prog="bbtt-train",
-        description=__doc__,
+        description="Train the DNN with the configuration in bbTT/configs, optionally resuming a checkpoint with overrides.",
         epilog=(
             "examples:\n"
             "  bbtt-train -tn my_first_run -sn my_first_run -rc\n"
