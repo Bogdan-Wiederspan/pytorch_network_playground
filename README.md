@@ -117,6 +117,30 @@ checkpoint was written for, `dataset_config.eras` would change the train/validat
 Overriding anything in `loss_config` changes what the validation loss means, so the best-loss criteria of the
 checkpoint are dropped and start fresh.
 
+### Scan hyperparameters
+`bbtt-train-scan` runs the same training once per set of overrides, one after another:
+```bash
+# 2 x 2 grid, check names and values first
+bbtt-train-scan -sn lrscan --scan optimizer_config.lr=1e-3,3e-3 --scan optimizer_config.adamw.weight_decay=1e-1,1e-2 --dry-run
+# explicit points instead of a grid, and one override shared by all points
+bbtt-train-scan -sn lrscan --point optimizer_config.lr=1e-3 optimizer_config.max_grad_norm=1.0 --point optimizer_config.lr=3e-3 -o training_config.seed=1
+```
+`--scan PATH=V1,V2` gives the values of one path, several `--scan` form the cartesian product. Commas inside
+brackets belong to the value (`--scan 'optimizer_config.adamw.betas=(0.9,0.98),(0.9,0.999)'`).
+`--point` adds one explicit point, `--file` reads `grid`, `points` and `overrides` from a json file.
+Every point is written under `<-sn>-<tag>`, the tag is built from the last path segment and the value
+(`lrscan-lr1e-3-weight_decay1e-1`).
+
+Before the first training starts, all points are checked; the scan stops with a message if
+- a path does not exist or a value does not fit its field,
+- two points get the same run name (they would overwrite each other's checkpoints), e.g. the same point twice or
+  `optimizer_config.lr` and `scheduler_config.lr` in different points; give such points their own scan with another `-sn`.
+
+`--dry-run` does only this check and lists the runs, `--print-commands` prints one `bbtt-train` call per point for a
+batch system. With `-rc` only the first point of every data config rebuilds the cache, the following ones read it;
+when the printed commands run in parallel, run that first command before the others.
+A failing training aborts the scan.
+
 ### Evaluate your model
 A trained model is saved in a checkpoint.
 To evaluate it on either "test", "training" or "validation" set use `bbtt-evaluate`.
