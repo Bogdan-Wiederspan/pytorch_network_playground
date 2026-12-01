@@ -10,13 +10,13 @@ import numpy as np
 import torch
 
 from bbTT.checkpoint.loading import rebuild_checkpoint_information
+from bbTT.checkpoint.paths import resolve_checkpoints
 
 # personal imports
 from bbTT.data_handling import io
 from bbTT.data_handling.preprocessing import k_fold
 from bbTT.models.utils.append_layers import HEAD_CHOICE
 from bbTT.monitoring.logger.logger import get_logger
-from bbTT.cli import ParserBuilder
 
 logger_inst = get_logger(__name__)
 
@@ -167,7 +167,8 @@ def run(args: argparse.Namespace) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    model_name = args.path.stem
+    # one checkpoint file per fold of a training name, or the one given file
+    sources = resolve_checkpoints(args.path, args.fold)
 
     # created before anything is loaded: a bad destination must not cost the whole evaluation
     save_dir = args.save_dst
@@ -179,30 +180,46 @@ def run(args: argparse.Namespace) -> int:
     DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     logger_inst.info(f"DEVICE: {DEVICE}")
 
-    model_inst, full_config = rebuild_checkpoint_information(args.path)
-    # is part of the name so everybody nows which data was used to train the network
-    used_data_hash = full_config.dataset_config.content_hash()
-    torch.manual_seed(full_config.training_config.seed)
-    np.random.seed(full_config.training_config.seed)
+    # the data is loaded once, with the config of the first checkpoint; the folds of one training share it
+    events = None
+    loaded_data_hash = None
+    for source in sources:
+        # every fold is evaluated by its own checkpoint, the fold is the one the checkpoint was trained on
+        model_inst, full_config, fold = rebuild_checkpoint_information(source)
+        # is part of the name so everybody nows which data was used to train the network
+        used_data_hash = full_config.dataset_config.content_hash()
+        torch.manual_seed(full_config.training_config.seed)
+        np.random.seed(full_config.training_config.seed)
 
-    events = io.get_data(full_config.dataset_config, rebuild_cache=False, save_cache=False)
-    # evaluate data on each part separate and then flush scores
-    for evaluate_on in args.evaluate_on:
-        # the name says: on which data, which model, evaluated on which split; -s_dst only chooses the directory
-        path = save_dir / f"{used_data_hash}_{model_name}_{evaluate_on}.pt"
+        if events is None:
+            events = io.get_data(full_config.dataset_config, rebuild_cache=False, save_cache=False)
+            loaded_data_hash = used_data_hash
+        elif used_data_hash != loaded_data_hash:
+            raise ValueError(
+                f"checkpoint {source.path.name} was trained on data {used_data_hash}, the checkpoints before on "
+                f"{loaded_data_hash}; evaluate checkpoints of different data in separate calls"
+            )
 
-        evaluated_data = evaluate_model_on_fold(
-            model_inst=model_inst,
-            full_config=full_config,
-            folds=args.fold,
-            head=args.head,
-            evaluate_on=evaluate_on,
-            last_activation_fn=args.add_activation,
-            events=events,
-            batch_size=args.batch_size,
-        )
+        # same name for a training name and for its file: <name>_fold<k>
+        model_name = f"{source.name}_fold{fold}"
+        # evaluate data on each part separate and then flush scores
+        for evaluate_on in args.evaluate_on:
+            # the name says: on which data, which model, evaluated on which split; -s_dst only chooses the directory
+            path = save_dir / f"{used_data_hash}_{model_name}_{evaluate_on}.pt"
 
-        torch.save(evaluated_data, path)
+            evaluated_data = evaluate_model_on_fold(
+                model_inst=model_inst,
+                full_config=full_config,
+                folds=[fold],
+                head=args.head,
+                evaluate_on=evaluate_on,
+                last_activation_fn=args.add_activation,
+                events=events,
+                batch_size=args.batch_size,
+            )
+
+            torch.save(evaluated_data, path)
+            logger_inst.info(f"Saved {evaluate_on} scores of fold {fold} to {path}")
     return 0
 
 
@@ -217,9 +234,9 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    from bbTT.tools.evaluate import build_parser  # the command line of this entry point is defined with the tool
+    from bbTT.tools.evaluate import main as tool_main  # the tool parses, checks and reports argument errors
 
-    return run(ParserBuilder.parse(build_parser(), argv))
+    return tool_main(argv)
 
 
 if __name__ == "__main__":

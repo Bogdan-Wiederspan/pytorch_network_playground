@@ -58,7 +58,11 @@ def checkpoint_src(target: Target) -> None:
         dest="path",
         type=pathlib.Path,
         required=True,
-        help="Checkpoint to load: the training name (--save_model_name), looked up as ${MODELS_DIR}/<name>_fold<k>.pt, or a path.",
+        help=(
+            "Checkpoint(s) to load. A training name (--save_model_name) stands for ${MODELS_DIR}/<name>_fold<k>.pt, "
+            "one file per fold of --fold. A value ending in .pt is one checkpoint file, relative to ${MODELS_DIR} "
+            "or absolute."
+        ),
     )
 
 
@@ -137,9 +141,13 @@ def fold(target: Target) -> None:
     target.add_argument(
         "--fold",
         "-f",
-        default=[0],
+        # None = not given: a training name then means fold 0, a checkpoint file brings its own fold
+        default=None,
         type=types.comma_separated(int),
-        help="Comma separated list of folds, e.g. '0' or '0,1,2'. Each fold on its respective checkpoint. (default: 0)",
+        help=(
+            "Comma separated list of folds of a training name, e.g. '0' or '0,1,2'. Each fold loads its own "
+            "checkpoint. A checkpoint file brings its own fold, a differing --fold is reported and ignored. (default: 0)"
+        ),
     )
 
 
@@ -284,7 +292,8 @@ def resume(target: Target) -> None:
         "-r",
         default=None,
         help=(
-            "Continue a training from this checkpoint (name in MODELS_DIR or path). Only the fold of the "
+            "Continue a training from this checkpoint: a training name plus --fold, or a file ending in .pt "
+            "(relative to MODELS_DIR or absolute), like -c_src. Only the fold of the "
             "checkpoint is trained. The checkpoint config is used; see --override. (default: fresh training)"
         ),
     )

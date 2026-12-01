@@ -226,6 +226,7 @@ def train(
     save_cache: bool,
     resume: str | None = None,
     overrides: Sequence[str] = (),
+    resume_fold: int | None = None,
     ) -> None:
     """
     Train the configured folds one after another. The tensorboard run carries the config, every fold writes
@@ -243,8 +244,10 @@ def train(
         checkpoint_suffix (str | None): Free text appended to the checkpoint name as "<name>-<suffix>".
         rebuild_cache (bool): Rebuild the event cache instead of reading it.
         save_cache (bool): Write a rebuilt event cache to disk.
-        resume (str | None): Checkpoint to continue from, see checkpoint.resume.load_resume_state.
+        resume (str | None): Training name or checkpoint file to continue from, see checkpoint.resume.load_resume_state.
         overrides (Sequence[str]): Raw --override arguments, "PATH" or "PATH=VALUE", see checkpoint.resume.
+        resume_fold (int | None): Fold of the training name given as *resume*, None for the default fold.
+            Not used for a fresh training, which trains the configured folds.
 
     Raises:
         ValueError: If a fresh training has no *save_model_name*, or an override is invalid.
@@ -257,7 +260,7 @@ def train(
     # full config will be partly overwritten (merged), the overrides are applied last in both branches
     resume_state = None
     if resume is not None:
-        resume_state = load_resume_state(resume, current_config=full_config, overrides=parsed_overrides)
+        resume_state = load_resume_state(resume, current_config=full_config, overrides=parsed_overrides, fold=resume_fold)
         full_config = resume_state.full_config
         # the resume writes next to the original checkpoint, never over it
         if save_model_name is None:
@@ -389,6 +392,8 @@ def run(args: argparse.Namespace) -> int:
         save_model_name=args.save_model_name,
         resume=args.resume,
         overrides=args.overrides,
+        # tools.train.main made sure there is at most one fold and only together with --resume
+        resume_fold=args.fold[0] if args.fold else None,
     )
     return 0
 
@@ -404,10 +409,9 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    from bbTT.cli import ParserBuilder
-    from bbTT.tools.train import build_parser  # the command line of this entry point is defined with the tool
+    from bbTT.tools.train import main as tool_main  # the tool parses, checks and reports argument errors
 
-    return run(ParserBuilder.parse(build_parser(), argv))
+    return tool_main(argv)
 
 
 if __name__ == "__main__":

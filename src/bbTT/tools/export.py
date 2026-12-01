@@ -49,7 +49,12 @@ def build_parser() -> argparse.ArgumentParser:
             "Export a trained checkpoint to torch-export (.pt2) with a dynamic batch dimension, one file per fold.\n\n"
             "With EXPORT_PYTHON set in config.sh the export runs under that interpreter (after sourcing EXPORT_SETUP if set), so the graph is written by the torch version of the framework that will load it."
         ),
-        epilog="example:\n  bbtt-export -c_src my_first_run --fold 0,1",
+        epilog=(
+            "the export is named like its checkpoint: ${MODELS_DIR}/<name>_fold<k>.pt2\n"
+            "examples:\n"
+            "  bbtt-export -c_src my_first_run --fold 0,1      # training name, one export per fold\n"
+            "  bbtt-export -c_src my_first_run_fold0.pt        # one checkpoint file"
+        ),
     ).parser
 
 
@@ -67,14 +72,19 @@ def main(argv: list[str] | None = None) -> int:
         argv = sys.argv[1:]
 
     # parse first, in this interpreter: the help and argument errors need neither torch nor the switch
-    args = ParserBuilder.parse(build_parser(), argv)
+    parser = build_parser()
+    args = ParserBuilder.parse(parser, argv)
 
     export_python = os.environ.get("EXPORT_PYTHON", "")
     is_other_interpreter = bool(export_python) and pathlib.Path(export_python).resolve() != pathlib.Path(sys.executable).resolve()
     if is_other_interpreter and not os.environ.get(REEXEC_MARKER):
-        # the other interpreter parses the same argv again in pt2.main
+        # the other interpreter runs pt2.main, which comes back here with the marker set
         exec_under_export_python(argv, python=export_python, setup=os.environ.get("EXPORT_SETUP") or None)
 
+    from bbTT.checkpoint.paths import CheckpointNotFoundError
     from bbTT.evaluation.export.pt2 import run  # local import: torch, only needed to run
 
-    return run(args)
+    try:
+        return run(args)
+    except CheckpointNotFoundError as error:
+        parser.error(str(error))

@@ -8,29 +8,26 @@ from typing import Any
 
 import pandas as pd
 
+from bbTT.checkpoint.paths import CheckpointNotFoundError, CheckpointSource, checkpoint_fold, resolve_checkpoints
 from bbTT.cli import ParserBuilder
 from bbTT.tools import render
 
 MISSING = "-"  # shown for a config field one side does not have
 
 
-def load_checkpoint(name: str, fold: int) -> tuple[pathlib.Path, dict[str, Any]]:
+def load_checkpoint(path: pathlib.Path) -> dict[str, Any]:
     """
-    Load the checkpoint dict of a training, data only (``weights_only=True``).
+    Load a checkpoint dict, data only (``weights_only=True``).
 
     Args:
-        name (str): Training name as given to ``--save_model_name``.
-        fold (int): Fold of the checkpoint.
+        path (pathlib.Path): Checkpoint file, see ``paths.resolve_checkpoints``.
 
     Returns:
-        tuple[pathlib.Path, dict[str, Any]]: Resolved path and the checkpoint as written by ``CheckPoint._write``.
+        dict[str, Any]: The checkpoint as written by ``CheckPoint._write``.
     """
-    import torch
+    import torch  # local import: keeps the bare call (help) fast
 
-    from bbTT.checkpoint.paths import checkpoint_path
-
-    path = checkpoint_path(name, fold)
-    return path, torch.load(path, map_location="cpu", weights_only=True)
+    return torch.load(path, map_location="cpu", weights_only=True)
 
 
 def stringify_keys(tree: Any) -> Any:
@@ -182,21 +179,26 @@ def build_parser() -> argparse.ArgumentParser:
             "  bbtt-checkpoint-info -c_src my_run --fold 0\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0,1 --optimizer\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0 --diff current\n"
-            "  bbtt-checkpoint-info -c_src my_run --fold 0 --diff other_run:1"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0 --diff other_run:1\n"
+            "  bbtt-checkpoint-info -c_src /abs/dir/my_run_fold0.pt"
         ),
     ).parser
 
 
-def report(name: str, fold: int, args: argparse.Namespace) -> None:
+def report(source: CheckpointSource, args: argparse.Namespace) -> None:
     """
     Print the report of one checkpoint.
 
     Args:
-        name (str): Training name, resolved via ``checkpoint_path``.
-        fold (int): Fold of the checkpoint.
+        source (CheckpointSource): Checkpoint file, see ``paths.resolve_checkpoints``.
         args (argparse.Namespace): Parsed arguments (``optimizer``, ``config``, ``diff``).
+
+    Raises:
+        CheckpointNotFoundError: If the checkpoint named by ``--diff`` does not exist.
     """
-    path, checkpoint = load_checkpoint(name, fold)
+    path, checkpoint = source.path, load_checkpoint(source.path)
+    # reports a --fold that disagrees with the checkpoint, the summary below shows the checkpoint's fold
+    fold = checkpoint_fold(checkpoint, source)
     summary = training_summary(path, checkpoint)
     print(render.block(f"checkpoint {path.name}", [f"{label:<22} {value}" for label, value in summary.items()]))
 
@@ -218,9 +220,10 @@ def report(name: str, fold: int, args: argparse.Namespace) -> None:
 
                 other, other_label = dataclasses.asdict(FullConfig()), "current config"
             else:
+                # "name[:fold]", without a fold the one of the reported checkpoint; only its config is read
                 other_name, _, other_fold = args.diff.partition(":")
-                other_path, other_checkpoint = load_checkpoint(other_name, int(other_fold) if other_fold else fold)
-                other, other_label = other_checkpoint["full_config"], str(other_path)
+                (other_source,) = resolve_checkpoints(other_name, [int(other_fold) if other_fold else fold])
+                other, other_label = load_checkpoint(other_source.path)["full_config"], str(other_source.path)
             diff = config_diff(checkpoint["full_config"], other).rename(columns={"left": path.name, "right": other_label})
             print()
             print(render.table(diff, "config diff, fields that differ"))
@@ -236,10 +239,14 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    args = ParserBuilder.parse(build_parser(), argv)
-    # the checkpoint is named like for export/evaluate: the training name, one file per fold
-    for index, fold in enumerate(args.fold):
-        if index:
-            print()
-        report(str(args.path), fold, args)
+    parser = build_parser()
+    args = ParserBuilder.parse(parser, argv)
+    # the checkpoint is named like for export/evaluate: a training name with one file per fold, or a file
+    try:
+        for index, source in enumerate(resolve_checkpoints(args.path, args.fold)):
+            if index:
+                print()
+            report(source, args)
+    except CheckpointNotFoundError as error:
+        parser.error(str(error))
     return 0

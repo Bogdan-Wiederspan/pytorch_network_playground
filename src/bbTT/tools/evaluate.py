@@ -15,11 +15,12 @@ def build_parser() -> argparse.ArgumentParser:
         prog="bbtt-evaluate",
         description="Run a trained checkpoint over its test, training or validation data and save the scores for the plots.",
         epilog=(
-            "the scores are saved as <save_dst>/<data hash>_<checkpoint name>_<split>.pt, one file per split\n"
+            "every fold is evaluated by its own checkpoint; the scores are saved as\n"
+            "<save_dst>/<data hash>_<name>_fold<k>_<split>.pt, one file per fold and split\n"
             "examples:\n"
-            '  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096                     # into ${EVALUATION_DIR}\n'
-            '  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096 -s_dst lr_scan      # into ${EVALUATION_DIR}/lr_scan\n'
-            '  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096 -s_dst /abs/dir -e test,validation'
+            "  bbtt-evaluate -c_src my_first_run --fold 0,1,2 -bs 4096                 # training name, into ${EVALUATION_DIR}\n"
+            "  bbtt-evaluate -c_src my_first_run_fold0.pt -bs 4096 -s_dst lr_scan      # one file, into ${EVALUATION_DIR}/lr_scan\n"
+            "  bbtt-evaluate -c_src /abs/dir/my_first_run_fold0.pt -bs 4096 -s_dst /abs/dir -e test,validation"
         ),
     ).parser
 
@@ -35,8 +36,13 @@ def main(argv: list[str] | None = None) -> int:
         int: Exit code, 0 on success.
     """
     # parse first: the help and argument errors must not wait for the torch import
-    args = ParserBuilder.parse(build_parser(), argv)
+    parser = build_parser()
+    args = ParserBuilder.parse(parser, argv)
 
+    from bbTT.checkpoint.paths import CheckpointNotFoundError
     from bbTT.evaluation.evaluate import run  # local import: torch, only needed to run
 
-    return run(args)
+    try:
+        return run(args)
+    except CheckpointNotFoundError as error:
+        parser.error(str(error))

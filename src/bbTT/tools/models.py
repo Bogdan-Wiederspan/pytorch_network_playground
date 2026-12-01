@@ -3,16 +3,14 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
-import re
 
 import pandas as pd
 
+from bbTT.checkpoint.paths import CHECKPOINT_SUFFIX, EXPORT_SUFFIX, split_checkpoint_name
 from bbTT.cli import ParserBuilder
 from bbTT.tools import pruning, render, storage
 
 KIND = "model"
-# <name>_fold<k>.pt (checkpoint_path) and <name>_fold<k>.pt2 (export_pt2) share the naming scheme
-FOLD_FILE_PATTERN = re.compile(r"^(?P<name>.+)_fold(?P<fold>\d+)$")
 
 
 def model_files(models_dir: pathlib.Path) -> dict[str, list[pathlib.Path]]:
@@ -25,10 +23,11 @@ def model_files(models_dir: pathlib.Path) -> dict[str, list[pathlib.Path]]:
     """
     files: dict[str, list[pathlib.Path]] = {}
     for path in sorted(models_dir.iterdir()):
-        if path.suffix not in (".pt", ".pt2") or not path.is_file():
+        if path.suffix not in (CHECKPOINT_SUFFIX, EXPORT_SUFFIX) or not path.is_file():
             continue
-        match = FOLD_FILE_PATTERN.match(path.stem)
-        files.setdefault(match["name"] if match else path.stem, []).append(path)
+        # checkpoints and exports share the naming scheme <name>_fold<k>
+        name, _ = split_checkpoint_name(path)
+        files.setdefault(name, []).append(path)
     return files
 
 
@@ -41,8 +40,8 @@ def folds_of(paths: list[pathlib.Path], suffix: str) -> str:
     Returns:
         str: Folds that have a file with this suffix, see ``render.fold_list``.
     """
-    matches = (FOLD_FILE_PATTERN.match(path.stem) for path in paths if path.suffix == suffix)
-    return render.fold_list(match["fold"] for match in matches if match)
+    folds = (split_checkpoint_name(path)[1] for path in paths if path.suffix == suffix)
+    return render.fold_list(str(fold) for fold in folds if fold is not None)
 
 
 def describe(paths: list[pathlib.Path]) -> dict[str, object]:
