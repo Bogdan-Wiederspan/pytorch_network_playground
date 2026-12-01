@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import sys
 from collections.abc import Sequence
@@ -357,22 +358,17 @@ def train(
     finally:
         tensorboard_writer.close()
 
-def main(argv: list[str] | None = None) -> int:
+def run(args: argparse.Namespace) -> int:
     """
-    Command line entry point (``bbtt-train``): parse the arguments and run :func:`train`.
+    Run ``bbtt-train`` with already parsed arguments. The tool parses before it imports this module,
+    so the help and argument errors do not wait for torch.
 
     Args:
-        argv (list[str] | None): Arguments without the program name, ``None`` reads ``sys.argv``;
-            an empty list prints the help and does nothing (convention of the bbtt-* tools).
+        args (argparse.Namespace): Arguments of ``bbTT.tools.train.build_parser``.
 
     Returns:
         int: Exit code, 0 on success.
     """
-    from bbTT.cli import ParserBuilder
-    from bbTT.tools.train import build_parser  # the command line of this entry point is defined with the tool
-
-    args = ParserBuilder.parse(build_parser(), argv)
-
     # print every possible overwrite option
     if args.list_overrides:
         print(format_overrides(FullConfig()))
@@ -388,6 +384,23 @@ def main(argv: list[str] | None = None) -> int:
         overrides=args.overrides,
     )
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """
+    Entry point of ``python -m bbTT.train.train``: parse the arguments and call :func:`run`.
+
+    Args:
+        argv (list[str] | None): Arguments without the program name, ``None`` reads ``sys.argv``;
+            an empty list prints the help and does nothing (convention of the bbtt-* tools).
+
+    Returns:
+        int: Exit code, 0 on success.
+    """
+    from bbTT.cli import ParserBuilder
+    from bbTT.tools.train import build_parser  # the command line of this entry point is defined with the tool
+
+    return run(ParserBuilder.parse(build_parser(), argv))
 
 
 if __name__ == "__main__":

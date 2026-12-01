@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 # standard imports
+import argparse
 import sys
 from typing import Callable, Iterable, Literal
 
@@ -154,20 +155,18 @@ def evaluate_model_on_fold(
         return dnn_scores
 
 
-def main(argv: list[str] | None = None) -> int:
+def run(args: argparse.Namespace) -> int:
     """
-    Command line entry point (``bbtt-evaluate``): run a checkpoint over its test/training/validation data and save the scores.
+    Run ``bbtt-evaluate`` with already parsed arguments: run a checkpoint over its test/training/validation
+    data and save the scores. The tool parses before it imports this module, so the help and argument
+    errors do not wait for torch.
 
     Args:
-        argv (list[str] | None): Arguments without the program name, ``None`` reads ``sys.argv``;
-            an empty list prints the help and does nothing (convention of the bbtt-* tools).
+        args (argparse.Namespace): Arguments of ``bbTT.tools.evaluate.build_parser``.
 
     Returns:
         int: Exit code, 0 on success.
     """
-    from bbTT.tools.evaluate import build_parser  # the command line of this entry point is defined with the tool
-
-    args = ParserBuilder.parse(build_parser(), argv)
     model_name = args.path.stem
 
     # created before anything is loaded: a bad destination must not cost the whole evaluation
@@ -205,6 +204,22 @@ def main(argv: list[str] | None = None) -> int:
 
         torch.save(evaluated_data, path)
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """
+    Entry point of ``python -m bbTT.evaluation.evaluate``: parse the arguments and call :func:`run`.
+
+    Args:
+        argv (list[str] | None): Arguments without the program name, ``None`` reads ``sys.argv``;
+            an empty list prints the help and does nothing (convention of the bbtt-* tools).
+
+    Returns:
+        int: Exit code, 0 on success.
+    """
+    from bbTT.tools.evaluate import build_parser  # the command line of this entry point is defined with the tool
+
+    return run(ParserBuilder.parse(build_parser(), argv))
 
 
 if __name__ == "__main__":

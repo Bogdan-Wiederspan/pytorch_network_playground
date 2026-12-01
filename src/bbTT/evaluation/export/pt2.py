@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import os
 import pathlib
 import sys
@@ -135,21 +136,17 @@ def resolve_models_path(path: pathlib.Path, folds) -> tuple[pathlib.Path, pathli
     return paths
 
 
-def main(argv: list[str] | None = None) -> int:
+def run(args: argparse.Namespace) -> int:
     """
-    Command line entry point (``bbtt-export``): export the checkpoints of the given folds to .pt2.
+    Run ``bbtt-export`` with already parsed arguments: export the checkpoints of the given folds to .pt2.
+    The tool parses before it imports this module, so the help and argument errors do not wait for torch.
 
     Args:
-        argv (list[str] | None): Arguments without the program name, ``None`` reads ``sys.argv``;
-            an empty list prints the help and does nothing (convention of the bbtt-* tools).
+        args (argparse.Namespace): Arguments of ``bbTT.tools.export.build_parser``.
 
     Returns:
         int: Exit code, 0 on success.
     """
-    from bbTT.tools.export import build_parser  # the command line of this entry point is defined with the tool
-
-    args = ParserBuilder.parse(build_parser(), argv)
-
     # the consumer must load the graph with the same torch, so make the pair visible in every export log
     logger_inst.info(f"Export with python {sys.executable} and torch {torch.__version__}")
     paths = resolve_models_path(args.path, args.fold)
@@ -168,6 +165,23 @@ def main(argv: list[str] | None = None) -> int:
         )
     logger_inst.info(f"Finished exporting models for folds {args.fold} with name {dst}")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """
+    Entry point of ``python -m bbTT.evaluation.export.pt2``, also what ``bbtt-export`` starts under
+    ``EXPORT_PYTHON``: parse the arguments and call :func:`run`.
+
+    Args:
+        argv (list[str] | None): Arguments without the program name, ``None`` reads ``sys.argv``;
+            an empty list prints the help and does nothing (convention of the bbtt-* tools).
+
+    Returns:
+        int: Exit code, 0 on success.
+    """
+    from bbTT.tools.export import build_parser  # the command line of this entry point is defined with the tool
+
+    return run(ParserBuilder.parse(build_parser(), argv))
 
 
 if __name__ == "__main__":

@@ -34,6 +34,9 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    from bbTT.train.train import main as train_main  # local import: torch, only needed to run
+    # parse first: the help and argument errors must not wait for the torch import
+    args = ParserBuilder.parse(build_parser(), argv)
 
-    return train_main(argv)
+    from bbTT.train.train import run  # local import: torch, only needed to run
+
+    return run(args)

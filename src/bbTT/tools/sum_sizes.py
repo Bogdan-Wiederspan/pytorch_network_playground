@@ -4,15 +4,12 @@ import argparse
 import json
 import os
 import pathlib
-from typing import get_args
 
 import pandas as pd
 
-from bbTT.configs.io_config import ERAS_CHOICE
 from bbTT.cli import ParserBuilder
+from bbTT.data_handling.eras import ERAS, era_order
 from bbTT.tools import render
-
-ERAS: tuple[str, ...] = get_args(ERAS_CHOICE)  # chronological order of the known eras
 
 
 def find_sizes_files(cache_dir: pathlib.Path, kind: str, eras: list[str] | None) -> list[pathlib.Path]:
@@ -32,7 +29,7 @@ def find_sizes_files(cache_dir: pathlib.Path, kind: str, eras: list[str] | None)
     """
     if eras is None:
         eras = [era for era in ERAS if (cache_dir / f"{era}_{kind}_sizes.json").exists()]
-    files = [cache_dir / f"{era}_{kind}_sizes.json" for era in sorted(eras, key=ERAS.index)]
+    files = [cache_dir / f"{era}_{kind}_sizes.json" for era in sorted(eras, key=era_order)]
     missing = [path for path in files if not path.exists()]
     if missing or not files:
         raise FileNotFoundError(f"no {kind} sizes found in {cache_dir}" + (f", missing: {' '.join(path.name for path in missing)}" if missing else ""))
@@ -123,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ParserBuilder.parse(parser, argv)
 
     if args.hash in (None, "current"):
-        from bbTT.configs.io_config import DataConfig  # imports torch, only needed for the default
+        from bbTT.configs.io_config import DataConfig  # local import: keeps the bare call (help) fast
 
         args.hash = DataConfig().content_hash()
     cache_dir = pathlib.Path(os.environ["CACHE_DIR"]) / args.hash

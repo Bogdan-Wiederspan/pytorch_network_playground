@@ -30,7 +30,7 @@ def add_activation(target: Target) -> None:
 
 
 def all_(target: Target) -> None:
-    target.add_argument("--all", action="store_true", help="Everything instead of a selection: all caches, all runs, the whole registry.")
+    target.add_argument("--all", action="store_true", help="Everything the tool can show instead of a selection.")
 
 
 def batch_size(target: Target) -> None:
@@ -79,7 +79,7 @@ def config(target: Target) -> None:
 
 
 def current(target: Target) -> None:
-    target.add_argument("--current", action="store_true", help="The current DataConfig: its cache hash, its features, its cache.")
+    target.add_argument("--current", action="store_true", help="Use the DataConfig as it is in the code right now.")
 
 
 def delete(target: Target) -> None:

@@ -7,8 +7,8 @@ import pathlib
 import pandas as pd
 
 from bbTT.cli import ParserBuilder
+from bbTT.data_handling.eras import ERAS, era_order
 from bbTT.tools import pruning, render, storage
-from bbTT.tools.sum_sizes import ERAS
 
 KIND = "cache"
 
@@ -21,7 +21,7 @@ def cached_eras(path: pathlib.Path) -> str:
     Returns:
         str: Eras with a ``<era>.pt`` file, chronological, unknown names last; ``-`` for none.
     """
-    eras = sorted((file.stem for file in path.glob("*.pt")), key=lambda era: (era not in ERAS, ERAS.index(era) if era in ERAS else era))
+    eras = sorted((file.stem for file in path.glob("*.pt")), key=lambda era: (era not in ERAS, era_order(era) if era in ERAS else 0, era))
     return " ".join(eras) or "-"
 
 

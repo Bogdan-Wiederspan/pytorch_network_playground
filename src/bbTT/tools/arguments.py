@@ -11,6 +11,20 @@ from bbTT.cli.builder import FLAGS, GROUPS
 from bbTT.tools import render
 
 
+def shown_default(default: object) -> object:
+    """
+    Args:
+        default (object): Default of an argparse action.
+
+    Returns:
+        object: The default, or ``""`` when there is nothing to show (None, False of a switch, an empty
+        string or list). A 0 is a value and is shown.
+    """
+    # identity checks for None/False: with "in (None, False)" a 0 would be hidden as well, since 0 == False
+    nothing_to_show = default is None or default is False or default is argparse.SUPPRESS or default == "" or default == []
+    return "" if nothing_to_show else default
+
+
 def flag_table() -> pd.DataFrame:
     """
     Describe every flag by applying it to a scratch parser and reading the argument it added.
@@ -26,7 +40,7 @@ def flag_table() -> pd.DataFrame:
         rows[name] = {
             "option": " ".join(action.option_strings) or action.dest,
             "dest": action.dest,
-            "default": "" if action.default in (None, False, argparse.SUPPRESS) else action.default,
+            "default": shown_default(action.default),
             "help": action.help or "",
         }
     return pd.DataFrame.from_dict(rows, orient="index").rename_axis("flag")

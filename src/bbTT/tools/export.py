@@ -66,12 +66,15 @@ def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
 
+    # parse first, in this interpreter: the help and argument errors need neither torch nor the switch
+    args = ParserBuilder.parse(build_parser(), argv)
+
     export_python = os.environ.get("EXPORT_PYTHON", "")
     is_other_interpreter = bool(export_python) and pathlib.Path(export_python).resolve() != pathlib.Path(sys.executable).resolve()
-    if argv and is_other_interpreter and not os.environ.get(REEXEC_MARKER):
-        # a bare call shows the help in this interpreter, the real export switches
+    if is_other_interpreter and not os.environ.get(REEXEC_MARKER):
+        # the other interpreter parses the same argv again in pt2.main
         exec_under_export_python(argv, python=export_python, setup=os.environ.get("EXPORT_SETUP") or None)
 
-    from bbTT.evaluation.export.pt2 import main as export_main  # local import: torch, only needed to run
+    from bbTT.evaluation.export.pt2 import run  # local import: torch, only needed to run
 
-    return export_main(argv)
+    return run(args)
