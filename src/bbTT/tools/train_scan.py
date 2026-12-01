@@ -10,6 +10,7 @@ import shlex
 from collections.abc import Sequence
 from typing import Any
 
+from bbTT.checkpoint.paths import sanitize_name
 from bbTT.cli import ParserBuilder
 
 Point = dict[str, str]  # override path -> value, both as typed on the command line
@@ -25,7 +26,8 @@ class Run:
     Args:
         point (Point): Scanned overrides of the run.
         tensorboard_name (str): Tensorboard name, ``<base>-<tag>``.
-        save_model_name (str): Checkpoint name handed to the training, ``<base>-<tag>``.
+        save_model_name (str): Checkpoint name handed to the training, ``<base>-<tag>`` without dots
+            (see ``sanitize_name``), so it is the name that ends up on disk.
         overrides (list[str]): Shared overrides followed by the ones of the point, ``PATH=VALUE``.
         rebuild_cache (bool): Whether this run rebuilds the event cache, see :func:`resolve_cache_hashes`.
     """
@@ -232,7 +234,8 @@ def build_runs(points: Sequence[Point], save_model_base: str, tensorboard_base: 
         if not point:
             raise ValueError("a point without overrides was given, every point needs at least one PATH=VALUE")
         tag = point_tag(point)
-        save_model_name = f"{save_model_base}-{tag}"
+        # sanitized here already: the collision check below must compare the names as they end up on disk
+        save_model_name = sanitize_name(f"{save_model_base}-{tag}")
         points_by_name.setdefault(save_model_name, []).append(point)
         runs.append(
             Run(
@@ -380,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # the names as they end up on disk: the training appends the suffix to the checkpoint name
-    suffix = f"-{args.checkpoint_suffix}" if args.checkpoint_suffix else ""
+    suffix = sanitize_name(f"-{args.checkpoint_suffix}") if args.checkpoint_suffix else ""
     width = max(len(run.save_model_name) for run in runs) + len(suffix)
     print(f"{len(runs)} points, shared overrides: {' '.join(fixed) or 'none'}")
     for index, run in enumerate(runs, start=1):

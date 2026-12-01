@@ -69,7 +69,7 @@ def checkpoint_suffix(target: Target) -> None:
         default=None,
         help=(
             "Free text appended to the checkpoint name as '<name>-<suffix>', e.g. a note what this run tries. "
-            "Works for fresh trainings and resumes, where the resume tag is kept. (default: none)"
+            "Works for fresh trainings and resumes, where the resume tag is kept. Dots are written as 'p'. (default: none)"
         ),
     )
 
@@ -324,7 +324,7 @@ def save_model_name(target: Target) -> None:
         help=(
             "Name the checkpoints are written under: ${MODELS_DIR}/<name>_fold<k>.pt. Required for a fresh "
             "training. On a resume it defaults to '<resumed checkpoint name>-resume-<tag>'. In a scan it is the "
-            "base name, every point gets '<name>-<tag>'. (default: None)"
+            "base name, every point gets '<name>-<tag>'. Dots are written as 'p' ('wd0.1' -> 'wd0p1'). (default: None)"
         ),
     )
 

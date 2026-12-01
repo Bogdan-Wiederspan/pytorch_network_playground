@@ -8,6 +8,7 @@ from collections.abc import Sequence
 import numpy as np
 import torch
 
+from bbTT.checkpoint.paths import sanitize_name
 from bbTT.checkpoint.resume import (
     apply_overrides,
     format_overrides,
@@ -270,6 +271,12 @@ def train(
     # a readable note next to the hash tag, e.g. what this run tries
     if checkpoint_suffix is not None:
         save_model_name = f"{save_model_name}-{checkpoint_suffix}"
+
+    # the one place a checkpoint name is fixed: no dots, they would be read as a file suffix
+    requested_name = save_model_name
+    save_model_name = sanitize_name(requested_name)
+    if save_model_name != requested_name:
+        logger_inst.i_info(f"Checkpoint name '{requested_name}' contains dots, they are written as 'p'")
 
     logger_inst.i_info(f"Checkpoints are written under '{save_model_name}'")
 
