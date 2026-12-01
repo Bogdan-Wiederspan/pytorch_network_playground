@@ -51,6 +51,10 @@ def bind_all(target: Target) -> None:
     target.add_argument("--bind-all", action="store_true", help="Tensorboard listens on all interfaces instead of localhost only.")
 
 
+def caches(target: Target) -> None:
+    target.add_argument("--caches", action="store_true", help="Prune data caches under $CACHE_DIR: candidates are the caches of other configs than the current one.")
+
+
 def checkpoint_src(target: Target) -> None:
     target.add_argument(
         "--checkpoint_src",
@@ -80,6 +84,10 @@ def config(target: Target) -> None:
 
 def current(target: Target) -> None:
     target.add_argument("--current", action="store_true", help="The current DataConfig: its cache hash, its features, its cache.")
+
+
+def delete(target: Target) -> None:
+    target.add_argument("--delete", action="store_true", help="Really delete the listed candidates (after a confirmation); without it nothing is deleted.")
 
 
 def diff(target: Target) -> None:
@@ -147,6 +155,10 @@ def hash_(target: Target) -> None:
     target.add_argument("--hash", default=None, help="Cache hash under $CACHE_DIR; 'current' for the current DataConfig's hash. (default: current)")
 
 
+def hashes(target: Target) -> None:
+    target.add_argument("--hashes", nargs="+", metavar="HASH", default=None, help="Restrict to these cache hashes.")
+
+
 def head(target: Target) -> None:
     target.add_argument(
         "--head",
@@ -185,6 +197,10 @@ def num_threads(target: Target) -> None:
         type=types.non_negative_int,
         help="Number of torch threads. 0 keeps the torch default (all available). (default: 0)",
     )
+
+
+def older_than(target: Target) -> None:
+    target.add_argument("--older-than", type=types.non_negative_int, metavar="DAYS", default=None, help="Only entries not modified for at least DAYS days.")
 
 
 def optimizer(target: Target) -> None:
@@ -229,6 +245,20 @@ def port(target: Target) -> None:
 
 def print_commands(target: Target) -> None:
     target.add_argument("--print-commands", action="store_true", help="Validate and print one bbtt-train call per point (e.g. for a batch system), train nothing.")
+
+
+def protect(target: Target) -> None:
+    target.add_argument(
+        "--protect",
+        nargs="+",
+        metavar=("KIND", "KEY"),
+        default=None,
+        help="Add an entry to the protected list, never pruned: KIND (cache, model, run), KEY (hash, training name, run directory), optional reason.",
+    )
+
+
+def protected(target: Target) -> None:
+    target.add_argument("--protected", action="store_true", help="Show the protected list with reasons and whether each entry still exists.")
 
 
 def rebuild_cache(target: Target) -> None:
@@ -324,5 +354,13 @@ def tools(target: Target) -> None:
     target.add_argument("--tools", action="store_true", help="The tools: which groups and flags each one takes.")
 
 
+def unprotect(target: Target) -> None:
+    target.add_argument("--unprotect", nargs=2, metavar=("KIND", "KEY"), default=None, help="Remove an entry from the protected list.")
+
+
 def types_(target: Target) -> None:
     target.add_argument("--types", action="store_true", help="The validators used as argparse type=.")
+
+
+def yes(target: Target) -> None:
+    target.add_argument("--yes", action="store_true", help="Skip the confirmation of --delete (for scripts).")
