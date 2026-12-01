@@ -3,12 +3,11 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
-import shutil
 
 import pandas as pd
 
 from bbTT.cli import ParserBuilder
-from bbTT.tools import render, storage
+from bbTT.tools import pruning, render, storage
 from bbTT.tools.sum_sizes import ERAS
 
 KIND = "cache"
@@ -97,14 +96,8 @@ def prune_table(
         age = storage.age_days(path)
         if name == current_hash:
             status, note = "current", ""
-        elif name in protected:
-            status, note = "protected", protected[name].get("reason", "")
-        elif hashes is not None and name not in hashes:
-            status, note = "not listed", "--hashes"
-        elif older_than is not None and age < older_than:
-            status, note = "too young", f"--older-than {older_than}"
         else:
-            status, note = "candidate", ""
+            status, note = pruning.status(name, age, protected, hashes, older_than)
         size = storage.directory_size(path)
         rows[name] = {
             "status": status,
@@ -116,21 +109,7 @@ def prune_table(
             "note": note,
         }
     columns = ["status", "eras", "age_days", "bytes", "size", "modified", "note"]
-    frame = pd.DataFrame.from_dict(rows, orient="index", columns=columns).rename_axis("hash")
-    # current first, then protected, candidates oldest first, the excluded ones last
-    order = {"current": 0, "protected": 1, "candidate": 2, "too young": 3, "not listed": 4}
-    return frame.assign(_order=frame["status"].map(order)).sort_values(["_order", "age_days"], ascending=[True, False]).drop(columns="_order")
-
-
-def confirm(question: str) -> bool:
-    """
-    Args:
-        question (str): Shown with ``[y/N]``.
-
-    Returns:
-        bool: True only on an explicit ``y``/``yes``.
-    """
-    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    return pruning.order(pd.DataFrame.from_dict(rows, orient="index", columns=columns).rename_axis("hash"))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -159,7 +138,7 @@ def build_parser() -> argparse.ArgumentParser:
             "notes:\n"
             "  there is no lock between prune and running trainings: a candidate that a training rebuilds while you\n"
             "  answer the confirmation is deleted anyway; prune while no cache is being built, or use --older-than.\n"
-            "  a symlinked cache directory is not followed and has to be removed by hand."
+            "  a symlinked cache directory is not followed: only the link is removed, its target stays."
         ),
     ).parser
 
@@ -213,24 +192,6 @@ def main(argv: list[str] | None = None) -> int:
 
         # --- prune ----------------------------------------------------------------------------------------
         table = prune_table(cache_root, current_hash, protected, args.hashes, args.older_than)
-        candidates = table[table["status"] == "candidate"]
-        total = int(candidates["bytes"].sum()) if len(candidates) else 0
         print(render.table(table.drop(columns="bytes"), f"caches in {cache_root}"))
-    print(f"candidates: {len(candidates)}, {storage.human_size(total)}")
-    if not len(candidates):
-        return 0
-    if not args.delete:
-        print("nothing deleted, add --delete to remove the candidates")
-        return 0
-    if not args.yes and not confirm(f"delete {len(candidates)} caches, {storage.human_size(total)}?"):
-        print("declined, nothing deleted")
-        return 1
-    # The table was built before the confirmation: a cache that a training (re)writes in the meantime is still
-    # deleted if it was a candidate, there is no lock between prune and the trainings. Run prune while no
-    # training builds a cache, or narrow the candidates with --older-than. A cache that is a symlink is not
-    # followed (rmtree refuses), so a linked cache has to be removed by hand.
-    for name in candidates.index:
-        shutil.rmtree(cache_root / name)
-        print(f"deleted {cache_root / name}")
-    print(f"freed {storage.human_size(total)}")
-    return 0
+    # see pruning.prune for the race with running trainings and pruning.remove_path for symlinks
+    return pruning.prune(table, "caches", args.delete, args.yes, lambda name: [cache_root / name])

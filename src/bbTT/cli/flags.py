@@ -117,10 +117,6 @@ def evaluate_on(target: Target) -> None:
     )
 
 
-def exports(target: Target) -> None:
-    target.add_argument("--exports", action="store_true", help="Exported models (.pt2) in $MODELS_DIR, grouped by training name.")
-
-
 def file_(target: Target) -> None:
     target.add_argument("--file", type=pathlib.Path, default=None, help="Scan file with 'grid', 'points' and 'overrides' (json).")
 
@@ -189,8 +185,8 @@ def list_overrides(target: Target) -> None:
     )
 
 
-def models(target: Target) -> None:
-    target.add_argument("--models", action="store_true", help="Checkpoints (.pt) in $MODELS_DIR, grouped by training name.")
+def names(target: Target) -> None:
+    target.add_argument("--names", nargs="+", metavar="NAME", default=None, help="Restrict to these entries (training names, run directories).")
 
 
 def num_threads(target: Target) -> None:
@@ -339,10 +335,6 @@ def scan(target: Target) -> None:
 
 def show(target: Target) -> None:
     target.add_argument("--show", metavar="FINGERPRINT", default=None, help="Show one entry by its fingerprint, 'latest' for the newest.")
-
-
-def tensorboard(target: Target) -> None:
-    target.add_argument("--tensorboard", action="store_true", help="Runs in $TENSORBOARD_DIR.")
 
 
 def tensorboard_name(target: Target) -> None:
