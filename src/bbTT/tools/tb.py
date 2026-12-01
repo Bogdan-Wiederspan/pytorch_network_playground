@@ -30,7 +30,8 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, only reached on an error before tensorboard starts.
     """
-    args = ParserBuilder.parse(build_parser(), argv)
+    parser = build_parser()
+    args = ParserBuilder.parse(parser, argv)
 
     tensorboard_dir = pathlib.Path(os.environ["TENSORBOARD_DIR"])
     command = ["tensorboard", "--port", str(args.port)]

@@ -98,7 +98,8 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    args = ParserBuilder.parse(build_parser(), argv)
+    parser = build_parser()
+    args = ParserBuilder.parse(parser, argv)
 
     if args.hash in (None, "current"):
         from bbTT.configs.io_config import DataConfig  # local import: keeps the bare call (help) fast
