@@ -170,7 +170,11 @@ def build_parser() -> argparse.ArgumentParser:
             "  bbtt-prune --protect cache 7f3c0b19aa baseline without regressor features\n"
             "  bbtt-prune --protect model monitoring_v2 best model for the note\n"
             "  bbtt-prune --unprotect cache 7f3c0b19aa\n"
-            "  bbtt-prune --protected"
+            "  bbtt-prune --protected\n"
+            "notes:\n"
+            "  there is no lock between prune and running trainings: a candidate that a training rebuilds while you\n"
+            "  answer the confirmation is deleted anyway; prune while no cache is being built, or use --older-than.\n"
+            "  a symlinked cache directory is not followed and has to be removed by hand."
         ),
     ).parser
 
@@ -232,6 +236,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args.yes and not confirm(f"delete {len(candidates)} caches, {human_size(total)}?"):
         print("declined, nothing deleted")
         return 1
+    # The table was built before the confirmation: a cache that a training (re)writes in the meantime is still
+    # deleted if it was a candidate, there is no lock between prune and the trainings. Run prune while no
+    # training builds a cache, or narrow the candidates with --older-than. A cache that is a symlink is not
+    # followed (rmtree refuses), so a linked cache has to be removed by hand.
     for name in candidates.index:
         shutil.rmtree(cache_root / name)
         print(f"deleted {cache_root / name}")
