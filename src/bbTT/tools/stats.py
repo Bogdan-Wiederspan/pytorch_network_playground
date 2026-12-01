@@ -5,11 +5,14 @@ import datetime
 import json
 import os
 import pathlib
+from typing import Any
 
 import pandas as pd
 
 from bbTT.cli import ParserBuilder
 from bbTT.tools import render
+
+MISSING = "-"  # shown when a statistics file does not say which statistic it holds
 
 
 def statistics_files(cache_dir: pathlib.Path) -> list[pathlib.Path]:
@@ -34,6 +37,21 @@ def fingerprint_of(path: pathlib.Path) -> str:
     return path.stem.replace("training_statistics_", "")
 
 
+def statistic_label(fingerprint: dict[str, Any]) -> tuple[str, str]:
+    """
+    Which statistic a file holds, read from its fingerprint (see ``FeatureStatisticCache.build_fingerprint``).
+
+    Args:
+        fingerprint (dict[str, Any]): The ``fingerprint`` entry of a statistics file.
+
+    Returns:
+        tuple[str, str]: Name of the statistic ("mean_std", "quantile") and its settings as ``key=value``
+        pairs; ``MISSING`` for the name when the file was written before the statistic was stored.
+    """
+    settings = " ".join(f"{key}={value}" for key, value in fingerprint.get("active_config", {}).items())
+    return fingerprint.get("active_statistic", MISSING), settings
+
+
 def overview(files: list[pathlib.Path]) -> pd.DataFrame:
     """
     One row per statistics file with what its fingerprint says.
@@ -42,13 +60,18 @@ def overview(files: list[pathlib.Path]) -> pd.DataFrame:
         files (list[pathlib.Path]): Statistics files.
 
     Returns:
-        pd.DataFrame: Index fingerprint; columns ``eras``, ``split``, ``features``, ``dummy``, ``modified``.
+        pd.DataFrame: Index fingerprint; columns ``statistic``, ``settings``, ``eras``, ``split``, ``features``,
+        ``dummy``, ``modified``.
     """
     rows = {}
     for path in files:
         content = json.loads(path.read_text())
         fingerprint = content["fingerprint"]
+        statistic, settings = statistic_label(fingerprint)
         rows[fingerprint_of(path)] = {
+            # first columns: two files of the same eras and split differ only in the statistic
+            "statistic": statistic,
+            "settings": settings,
             "eras": " ".join(fingerprint["eras"]),
             "split": " ".join(f"{key}={value}" for key, value in fingerprint["split"].items()),
             "features": len(content["features"]),
@@ -66,7 +89,9 @@ def statistics_table(path: pathlib.Path) -> pd.DataFrame:
         path (pathlib.Path): Statistics file.
 
     Returns:
-        pd.DataFrame: Index feature (tensor column order); columns ``mean``, ``std``, ``padding``.
+        pd.DataFrame: Index feature (tensor column order); columns ``mean``, ``std``, ``padding``. The columns are
+        named after what the standardization layer does with them (subtract, divide); what they measure depends
+        on the statistic of the file, see :func:`statistic_label`.
     """
     content = json.loads(path.read_text())
     return pd.DataFrame(
@@ -117,5 +142,10 @@ def main(argv: list[str] | None = None) -> int:
             matches = files[:1] if args.show == "latest" else [path for path in files if fingerprint_of(path) == args.show]
             if not matches:
                 parser.error(f"no statistics file with fingerprint '{args.show}', known: {', '.join(map(fingerprint_of, files))}")
-            print(render.table(statistics_table(matches[0]), f"{matches[0].name} in {cache_dir}"))
+            statistic, settings = statistic_label(json.loads(matches[0].read_text())["fingerprint"])
+            title = f"{matches[0].name} in {cache_dir}, statistic: {statistic}" + (f" ({settings})" if settings else "")
+            print(render.table(statistics_table(matches[0]), title))
+            if statistic == "quantile":
+                # the column names follow the layer, for this statistic they hold other quantities
+                print("quantile: 'mean' is the median, 'std' the mean distance of the median to the left and right quantile")
     return 0
