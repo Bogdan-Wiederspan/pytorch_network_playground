@@ -1,18 +1,100 @@
 """
 The prune flow shared by bbtt-cache, bbtt-models and bbtt-monitoring: a status per entry that says whether it
 is a candidate and, if not, why; then the candidates are only deleted with --delete after a confirmation.
+The protected-list flags (--protect, --unprotect, --protected) and the checks of the prune flags live here as
+well, so the three tools behave the same.
 """
 from __future__ import annotations
 
+import argparse
 import pathlib
 import shutil
 from collections.abc import Callable
 
 import pandas as pd
 
-from bbTT.tools import storage
+from bbTT.tools import render, storage
 
 STATUS_ORDER = {"current": 0, "protected": 1, "candidate": 2, "no criterion": 3, "too young": 4, "not listed": 5}
+
+
+def check_prune_flags(parser: argparse.ArgumentParser, args: argparse.Namespace, listed: list[str] | None, listed_flag: str) -> None:
+    """
+    Stop when a flag of the prune view is given without --prune, instead of silently ignoring it.
+    Call it before anything is changed.
+
+    Args:
+        parser (argparse.ArgumentParser): Parser of the tool, reports the error.
+        args (argparse.Namespace): Parsed arguments with ``prune``, ``delete``, ``yes`` and ``older_than``.
+        listed (list[str] | None): Value of the tool's selection flag (--hashes/--names).
+        listed_flag (str): Name of that flag, "--hashes" or "--names".
+    """
+    used = {"--delete": args.delete, "--yes": args.yes, listed_flag: listed is not None, "--older-than": args.older_than is not None}
+    given = [flag for flag, is_used in used.items() if is_used]
+    if given and not args.prune:
+        parser.error(f"{', '.join(given)}: only valid with --prune")
+
+
+def check_listed(parser: argparse.ArgumentParser, table: pd.DataFrame, listed: list[str] | None, listed_flag: str) -> None:
+    """
+    Stop when the selection names an entry that does not exist (a typo), before anything is deleted.
+
+    Args:
+        parser (argparse.ArgumentParser): Parser of the tool, reports the error.
+        table (pd.DataFrame): Status table, index = every existing key.
+        listed (list[str] | None): Value of the tool's selection flag (--hashes/--names).
+        listed_flag (str): Name of that flag, "--hashes" or "--names".
+    """
+    unknown = [key for key in listed or [] if key not in table.index]
+    if unknown:
+        parser.error(f"{listed_flag}: no such entry: {' '.join(unknown)} (nothing was deleted)")
+
+
+def protected_list(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    kind: str,
+    exists: Callable[[str], bool],
+    index_name: str,
+) -> dict[str, dict[str, str]]:
+    """
+    Handle --protect, --unprotect and --protected of one tool and return the resulting protected entries.
+
+    Args:
+        parser (argparse.ArgumentParser): Parser of the tool, reports the error.
+        args (argparse.Namespace): Parsed arguments with ``protect``, ``unprotect`` and ``protected``.
+        kind (str): cache, model or run, see ``storage.KINDS``.
+        exists (Callable[[str], bool]): Whether the entry of a protected key is still on disk.
+        index_name (str): Header of the key column in the --protected table, e.g. "hash".
+
+    Returns:
+        dict[str, dict[str, str]]: Protected entries of this kind after the changes, key -> entry with reason.
+    """
+    if args.protect is not None:
+        key, *reason = args.protect
+        storage.protect(kind, key, " ".join(reason))
+        print(f"protected {kind} {key}")
+    if args.unprotect is not None:
+        if not storage.unprotect(kind, args.unprotect):
+            parser.error(f"no protected {kind} '{args.unprotect}'")
+        print(f"unprotected {kind} {args.unprotect}")
+    protected = storage.protected_entries(kind)
+    if args.protected:
+        rows = {key: {**entry, "exists": "yes" if exists(key) else "no"} for key, entry in protected.items()}
+        table = pd.DataFrame.from_dict(rows, orient="index", columns=["reason", "added", "exists"]).rename_axis(index_name)
+        print(render.table(table, f"protected {kind}s in {storage.protected_path()}"))
+    return protected
+
+
+def used_protected_list(args: argparse.Namespace) -> bool:
+    """
+    Args:
+        args (argparse.Namespace): Parsed arguments with ``protect``, ``unprotect`` and ``protected``.
+
+    Returns:
+        bool: Whether one of the protected-list flags was given, so a call without a mode is still valid.
+    """
+    return args.protect is not None or args.unprotect is not None or args.protected
 
 
 def status(

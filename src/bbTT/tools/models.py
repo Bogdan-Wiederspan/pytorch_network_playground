@@ -32,6 +32,19 @@ def model_files(models_dir: pathlib.Path) -> dict[str, list[pathlib.Path]]:
     return files
 
 
+def folds_of(paths: list[pathlib.Path], suffix: str) -> str:
+    """
+    Args:
+        paths (list[pathlib.Path]): Files of one training.
+        suffix (str): ``.pt`` for checkpoints, ``.pt2`` for exports.
+
+    Returns:
+        str: Folds that have a file with this suffix, see ``render.fold_list``.
+    """
+    matches = (FOLD_FILE_PATTERN.match(path.stem) for path in paths if path.suffix == suffix)
+    return render.fold_list(match["fold"] for match in matches if match)
+
+
 def describe(paths: list[pathlib.Path]) -> dict[str, object]:
     """
     Args:
@@ -41,12 +54,11 @@ def describe(paths: list[pathlib.Path]) -> dict[str, object]:
         dict[str, object]: ``checkpoints`` and ``exports`` (fold lists), ``age_days``, ``bytes``, ``size``, ``modified``
         (of the newest file).
     """
-    folds = lambda suffix: " ".join(sorted(m["fold"] for p in paths if p.suffix == suffix for m in [FOLD_FILE_PATTERN.match(p.stem)] if m)) or "-"
     size = sum(path.stat().st_size for path in paths)
     newest = max(paths, key=lambda path: path.stat().st_mtime)
     return {
-        "checkpoints": folds(".pt"),
-        "exports": folds(".pt2"),
+        "checkpoints": folds_of(paths, ".pt"),
+        "exports": folds_of(paths, ".pt2"),
         "age_days": storage.age_days(newest),
         "bytes": size,
         "size": storage.human_size(size),
@@ -97,10 +109,12 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "prune_mode", "names", "older_than", "delete", "yes", "protect", "unprotect", "protected",
         prog="bbtt-models",
+        # the first line is what bbtt-help lists, keep it short
         description=(
-            "The trainings in $MODELS_DIR, checkpoints (<name>_fold<k>.pt) and exports (.pt2) grouped by training name: "
-            "a quick overview (--ls) or the prune view (--prune). A training is a candidate only when named with --names "
-            "or older than --older-than; protected ones never. Deletion removes all folds and exports of the name."
+            "List and prune the trainings in $MODELS_DIR, checkpoints and exports grouped by training name.\n\n"
+            "Checkpoints are <name>_fold<k>.pt, exports <name>_fold<k>.pt2. A quick overview (--ls) or the prune view\n"
+            "(--prune). A training is a candidate only when named with --names or older than --older-than; protected\n"
+            "ones never. Deletion removes all folds and exports of the name."
         ),
         epilog=(
             "examples:\n"
@@ -128,21 +142,12 @@ def main(argv: list[str] | None = None) -> int:
     args = ParserBuilder.parse(parser, argv)
     models_dir = pathlib.Path(os.environ["MODELS_DIR"])
 
-    if args.protect is not None:
-        key, *reason = args.protect
-        storage.protect(KIND, key, " ".join(reason))
-        print(f"protected {KIND} {key}")
-    if args.unprotect is not None and not storage.unprotect(KIND, args.unprotect):
-        parser.error(f"no protected {KIND} '{args.unprotect}'")
-    elif args.unprotect is not None:
-        print(f"unprotected {KIND} {args.unprotect}")
-    protected = storage.protected_entries(KIND)
-    if args.protected:
-        existing = model_files(models_dir)
-        rows = {key: {**entry, "exists": "yes" if key in existing else "no"} for key, entry in protected.items()}
-        print(render.table(pd.DataFrame.from_dict(rows, orient="index", columns=["reason", "added", "exists"]).rename_axis("name"), f"protected models in {storage.protected_path()}"))
+    pruning.check_prune_flags(parser, args, listed=args.names, listed_flag="--names")
+
+    files = model_files(models_dir)
+    protected = pruning.protected_list(parser, args, KIND, exists=lambda key: key in files, index_name="name")
     if not (args.ls or args.prune):
-        if args.protect is None and args.unprotect is None and not args.protected:
+        if not pruning.used_protected_list(args):
             parser.error("nothing to do: give --ls or --prune, or --protect/--unprotect/--protected")
         return 0
 
@@ -152,5 +157,5 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         table = prune_table(models_dir, protected, args.names, args.older_than)
         print(render.table(table.drop(columns="bytes"), f"trainings in {models_dir}"))
-    files = model_files(models_dir)
+    pruning.check_listed(parser, table, listed=args.names, listed_flag="--names")
     return pruning.prune(table, "trainings", args.delete, args.yes, lambda name: files[name])

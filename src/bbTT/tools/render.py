@@ -5,6 +5,7 @@ checkpoint). Plain ``-`` so the output reads the same in a terminal, a batch log
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 import pandas as pd
@@ -23,6 +24,19 @@ def rule(width: int, inner: bool = False) -> str:
         str: The rule.
     """
     return (INNER_RULE * width)[:width].rstrip() if inner else RULE * width
+
+
+def fold_list(folds: Iterable[str]) -> str:
+    """
+    Args:
+        folds (Iterable[str]): Fold labels as found in file or directory names, e.g. "0", "10".
+
+    Returns:
+        str: The folds space separated in numeric order (non-numeric labels last), ``-`` for none.
+    """
+    # numeric sort: as text "10" would come before "2"
+    ordered = sorted(folds, key=lambda fold: (not fold.isdigit(), int(fold) if fold.isdigit() else 0, fold))
+    return " ".join(ordered) or "-"
 
 
 def table(frame: pd.DataFrame, title: str, **to_string: Any) -> str:

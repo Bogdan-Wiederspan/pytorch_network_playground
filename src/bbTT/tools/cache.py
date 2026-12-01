@@ -121,11 +121,12 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "cache_mode", "hashes", "older_than", "delete", "yes", "protect", "unprotect", "protected",
         prog="bbtt-cache",
+        # the first line is what bbtt-help lists, keep it short
         description=(
-            "The data caches under $CACHE_DIR: a quick overview (--ls), the files of one cache (--files), or the prune "
-            "view (--prune) that gives every cache a status and deletes the candidates with --delete. The current "
-            "config's cache and the protected ones are never candidates, the others only when named with --hashes or "
-            "older than --older-than."
+            "List, inspect and prune the data caches under $CACHE_DIR.\n\n"
+            "A quick overview (--ls), the files of one cache (--files), or the prune view (--prune) that gives every\n"
+            "cache a status and deletes the candidates with --delete. The current config's cache and the protected\n"
+            "ones are never candidates, the others only when named with --hashes or older than --older-than."
         ),
         epilog=(
             "examples:\n"
@@ -158,28 +159,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = ParserBuilder.parse(parser, argv)
 
-    # --- the protected list -------------------------------------------------------------------------------
-    if args.protect is not None:
-        key, *reason = args.protect
-        storage.protect(KIND, key, " ".join(reason))
-        print(f"protected {KIND} {key}")
-    if args.unprotect is not None and not storage.unprotect(KIND, args.unprotect):
-        parser.error(f"no protected {KIND} '{args.unprotect}'")
-    elif args.unprotect is not None:
-        print(f"unprotected {KIND} {args.unprotect}")
-    protected = storage.protected_entries(KIND)
-    if args.protected:
-        rows = {key: {**entry, "exists": "yes" if (pathlib.Path(os.environ["CACHE_DIR"]) / key).is_dir() else "no"} for key, entry in protected.items()}
-        table = pd.DataFrame.from_dict(rows, orient="index", columns=["reason", "added", "exists"]).rename_axis("hash")
-        print(render.table(table, f"protected caches in {storage.protected_path()}"))
+    cache_root = pathlib.Path(os.environ["CACHE_DIR"])
+    pruning.check_prune_flags(parser, args, listed=args.hashes, listed_flag="--hashes")
+
+    protected = pruning.protected_list(parser, args, KIND, exists=lambda key: (cache_root / key).is_dir(), index_name="hash")
     if not (args.ls or args.prune or args.files):
-        if args.protect is None and args.unprotect is None and not args.protected:
+        if not pruning.used_protected_list(args):
             parser.error("nothing to do: give --ls, --files or --prune, or --protect/--unprotect/--protected")
         return 0
 
     from bbTT.configs.io_config import DataConfig  # local import: only needed for the current hash
 
-    cache_root = pathlib.Path(os.environ["CACHE_DIR"])
     current_hash = DataConfig().content_hash()
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):
         if args.ls:
@@ -195,5 +185,6 @@ def main(argv: list[str] | None = None) -> int:
         # --- prune ----------------------------------------------------------------------------------------
         table = prune_table(cache_root, current_hash, protected, args.hashes, args.older_than)
         print(render.table(table.drop(columns="bytes"), f"caches in {cache_root}"))
+    pruning.check_listed(parser, table, listed=args.hashes, listed_flag="--hashes")
     # see pruning.prune for the race with running trainings and pruning.remove_path for symlinks
     return pruning.prune(table, "caches", args.delete, args.yes, lambda name: [cache_root / name])

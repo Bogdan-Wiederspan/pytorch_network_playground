@@ -22,7 +22,7 @@ def describe(path: pathlib.Path) -> dict[str, object]:
     """
     size = storage.directory_size(path)
     return {
-        "folds": " ".join(sorted(sub.name.replace("fold", "") for sub in path.glob("fold*") if sub.is_dir())) or "-",
+        "folds": render.fold_list(sub.name.replace("fold", "") for sub in path.glob("fold*") if sub.is_dir()),
         "age_days": storage.age_days(path),
         "bytes": size,
         "size": storage.human_size(size),
@@ -84,10 +84,11 @@ def build_parser() -> argparse.ArgumentParser:
     return ParserBuilder(
         "prune_mode", "names", "older_than", "delete", "yes", "protect", "unprotect", "protected",
         prog="bbtt-monitoring",
+        # the first line is what bbtt-help lists, keep it short
         description=(
-            "The tensorboard runs in $TENSORBOARD_DIR: a quick overview (--ls) or the prune view (--prune). A run is a "
-            "candidate only when named with --names or older than --older-than; protected ones never. bbtt-tb starts "
-            "the tensorboard server."
+            "List and prune the tensorboard runs in $TENSORBOARD_DIR.\n\n"
+            "A quick overview (--ls) or the prune view (--prune). A run is a candidate only when named with --names or\n"
+            "older than --older-than; protected ones never. bbtt-tb starts the tensorboard server."
         ),
         epilog=(
             "examples:\n"
@@ -114,20 +115,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ParserBuilder.parse(parser, argv)
     tensorboard_dir = pathlib.Path(os.environ["TENSORBOARD_DIR"])
 
-    if args.protect is not None:
-        key, *reason = args.protect
-        storage.protect(KIND, key, " ".join(reason))
-        print(f"protected {KIND} {key}")
-    if args.unprotect is not None and not storage.unprotect(KIND, args.unprotect):
-        parser.error(f"no protected {KIND} '{args.unprotect}'")
-    elif args.unprotect is not None:
-        print(f"unprotected {KIND} {args.unprotect}")
-    protected = storage.protected_entries(KIND)
-    if args.protected:
-        rows = {key: {**entry, "exists": "yes" if (tensorboard_dir / key).is_dir() else "no"} for key, entry in protected.items()}
-        print(render.table(pd.DataFrame.from_dict(rows, orient="index", columns=["reason", "added", "exists"]).rename_axis("run"), f"protected runs in {storage.protected_path()}"))
+    pruning.check_prune_flags(parser, args, listed=args.names, listed_flag="--names")
+
+    protected = pruning.protected_list(parser, args, KIND, exists=lambda key: (tensorboard_dir / key).is_dir(), index_name="run")
     if not (args.ls or args.prune):
-        if args.protect is None and args.unprotect is None and not args.protected:
+        if not pruning.used_protected_list(args):
             parser.error("nothing to do: give --ls or --prune, or --protect/--unprotect/--protected")
         return 0
 
@@ -137,4 +129,5 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         table = prune_table(tensorboard_dir, protected, args.names, args.older_than)
         print(render.table(table.drop(columns="bytes"), f"tensorboard runs in {tensorboard_dir}"))
+    pruning.check_listed(parser, table, listed=args.names, listed_flag="--names")
     return pruning.prune(table, "runs", args.delete, args.yes, lambda run: [tensorboard_dir / run])

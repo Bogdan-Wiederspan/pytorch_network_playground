@@ -35,7 +35,7 @@ def find_sizes_files(cache_dir: pathlib.Path, kind: str, eras: list[str] | None)
     files = [cache_dir / f"{era}_{kind}_sizes.json" for era in sorted(eras, key=ERAS.index)]
     missing = [path for path in files if not path.exists()]
     if missing or not files:
-        raise FileNotFoundError(f"no {kind} sizes found in {cache_dir}" + (f", missing: {missing}" if missing else ""))
+        raise FileNotFoundError(f"no {kind} sizes found in {cache_dir}" + (f", missing: {' '.join(path.name for path in missing)}" if missing else ""))
     return files
 
 
@@ -119,15 +119,20 @@ def main(argv: list[str] | None = None) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    args = ParserBuilder.parse(build_parser(), argv)
+    parser = build_parser()
+    args = ParserBuilder.parse(parser, argv)
 
     if args.hash in (None, "current"):
         from bbTT.configs.io_config import DataConfig  # imports torch, only needed for the default
 
         args.hash = DataConfig().content_hash()
     cache_dir = pathlib.Path(os.environ["CACHE_DIR"]) / args.hash
-    files = find_sizes_files(cache_dir, kind="pid" if args.pid else "dataset", eras=args.eras)
     kind = "pid" if args.pid else "dataset"
+    try:
+        files = find_sizes_files(cache_dir, kind=kind, eras=args.eras)
+    except FileNotFoundError as error:
+        # a wrong hash or a missing era is an input problem, no traceback needed
+        parser.error(str(error))
     table = sum_sizes(files, before_cut=args.before_cut)
 
     formatters = {column: "{:_}".format for column in table.columns}

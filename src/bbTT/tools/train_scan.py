@@ -174,12 +174,20 @@ def load_scan_file(path: pathlib.Path) -> tuple[list[Point], list[str]]:
     if unknown:
         raise ValueError(f"scan file '{path}': unknown keys {sorted(unknown)}, expected 'grid', 'points', 'overrides'")
 
+    # the layout is checked up front: a wrong type would otherwise surface as an AttributeError below
+    raw_points = content.get("points", [])
+    for key in ("grid", "overrides"):
+        if not isinstance(content.get(key, {}), dict):
+            raise ValueError(f"scan file '{path}': '{key}' must be an object of PATH: value(s)")
+    if not isinstance(raw_points, list) or not all(isinstance(point, dict) for point in raw_points):
+        raise ValueError(f"scan file '{path}': 'points' must be a list of objects with PATH: value")
+
     grid: dict[str, list[str]] = {}
     for key, values in content.get("grid", {}).items():
         if not isinstance(values, list) or not values:
             raise ValueError(f"scan file '{path}': grid entry '{key}' must be a non-empty list of values")
         grid[key] = [str(value) for value in values]
-    points = grid_points(grid) + [{key: str(value) for key, value in point.items()} for point in content.get("points", [])]
+    points = grid_points(grid) + [{key: str(value) for key, value in point.items()} for point in raw_points]
     overrides = [f"{key}={value}" for key, value in content.get("overrides", {}).items()]
     return points, overrides
 
