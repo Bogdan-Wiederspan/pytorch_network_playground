@@ -304,9 +304,15 @@ def save_dst(target: Target) -> None:
     target.add_argument(
         "--save_dst",
         "-s_dst",
-        type=types.output_path_in_evaluation_dir,
-        required=True,
-        help="Destination of the saved scores. A relative path is placed in EVALUATION_DIR, an absolute path is used as is; the suffix becomes .pt.",
+        type=types.output_dir_in_evaluation_dir,
+        metavar="DIR",
+        # argparse runs type= on a string default, so the empty string resolves to EVALUATION_DIR itself
+        default="",
+        help=(
+            "Directory the scores are saved in. A relative path is a sub directory of EVALUATION_DIR (created if "
+            "missing), an absolute path is used as is and must exist. The file names are fixed: "
+            "<data hash>_<checkpoint name>_<split>.pt. (default: EVALUATION_DIR)"
+        ),
     )
 
 

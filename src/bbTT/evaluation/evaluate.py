@@ -170,6 +170,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ParserBuilder.parse(build_parser(), argv)
     model_name = args.path.stem
 
+    # created before anything is loaded: a bad destination must not cost the whole evaluation
+    save_dir = args.save_dst
+    save_dir.mkdir(parents=True, exist_ok=True)
+
     if args.num_threads > 0:
         torch.set_num_threads(args.num_threads)
 
@@ -185,7 +189,8 @@ def main(argv: list[str] | None = None) -> int:
     events = io.get_data(full_config.dataset_config, rebuild_cache=False, save_cache=False)
     # evaluate data on each part separate and then flush scores
     for evaluate_on in args.evaluate_on:
-        path = args.save_dst.with_stem(f"{used_data_hash}_{model_name}_{evaluate_on}").with_suffix(".pt")
+        # the name says: on which data, which model, evaluated on which split; -s_dst only chooses the directory
+        path = save_dir / f"{used_data_hash}_{model_name}_{evaluate_on}.pt"
 
         evaluated_data = evaluate_model_on_fold(
             model_inst=model_inst,

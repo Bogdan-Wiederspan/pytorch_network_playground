@@ -144,10 +144,10 @@ A failing training aborts the scan.
 ### Evaluate your model
 A trained model is saved in a checkpoint.
 To evaluate it on either "test", "training" or "validation" set use `bbtt-evaluate`.
-Scores are saved to `${EVALUATION_DIR}/<save_dst>.pt`.
+Scores are saved to `<save_dst>/<data hash>_<checkpoint name>_<split>.pt`, one file per split. `--save_dst` is a directory: relative paths are placed in `${EVALUATION_DIR}` (the default), absolute paths are used as is.
 
 ```bash
-bbtt-evaluate --checkpoint_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 --evaluate_on test --batch_size 4096 --save_dst my_first_run
+bbtt-evaluate --checkpoint_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 --evaluate_on test --batch_size 4096 --save_dst my_first_run  # -> ${EVALUATION_DIR}/my_first_run/<data hash>_my_first_run_fold0_test.pt
 ```
 `--fold` and `--evaluate_on` accept comma separated lists, e.g. `--fold 0,1,2`. `--num_threads` limits the torch
 threads if the machine is shared.

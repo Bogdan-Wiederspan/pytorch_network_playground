@@ -14,7 +14,13 @@ def build_parser() -> argparse.ArgumentParser:
         "load_checkpoint", "add_activation", "head", "save_dst", "evaluate_on", "batch_size", "num_threads",
         prog="bbtt-evaluate",
         description="Run a trained checkpoint over its test, training or validation data and save the scores for the plots.",
-        epilog='example:\n  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096 -s_dst my_first_run',
+        epilog=(
+            "the scores are saved as <save_dst>/<data hash>_<checkpoint name>_<split>.pt, one file per split\n"
+            "examples:\n"
+            '  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096                     # into ${EVALUATION_DIR}\n'
+            '  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096 -s_dst lr_scan      # into ${EVALUATION_DIR}/lr_scan\n'
+            '  bbtt-evaluate -c_src "${MODELS_DIR}/my_first_run_fold0.pt" --fold 0 -bs 4096 -s_dst /abs/dir -e test,validation'
+        ),
     ).parser
 
 

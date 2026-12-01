@@ -82,24 +82,28 @@ def comma_separated(item_type: Callable[[str], object], allowed: tuple = ()) -> 
     return parse
 
 
-def output_path_in_evaluation_dir(value: str) -> pathlib.Path:
+def output_dir_in_evaluation_dir(value: str) -> pathlib.Path:
     """
-    Resolve the destination of saved scores: a relative path is placed inside ``EVALUATION_DIR``, an absolute
-    path is taken as is (its parent directory must exist). The suffix is always replaced by ``.pt``.
+    Resolve the directory the scores are saved in: a relative path is placed inside ``EVALUATION_DIR``
+    (the empty string is ``EVALUATION_DIR`` itself), an absolute path is taken as is and must exist.
+    Only the directory is chosen here, the file names are given by the evaluation.
 
     Args:
         value (str): Raw command line value.
 
     Returns:
-        pathlib.Path: Resolved path with ``.pt`` suffix.
+        pathlib.Path: Resolved directory; a relative one may not exist yet, the evaluation creates it.
 
     Raises:
-        argparse.ArgumentTypeError: If the parent directory of an absolute path does not exist.
+        argparse.ArgumentTypeError: If an absolute path is no existing directory, or the resolved path is a file.
     """
     path = pathlib.Path(value)
     if path.is_absolute():
-        if not path.parent.exists():
-            raise argparse.ArgumentTypeError(f"parent directory does not exist: {path.parent}")
-    else:
-        path = pathlib.Path(os.environ["EVALUATION_DIR"]) / path
-    return path.with_suffix(".pt")
+        # no mkdir for absolute paths: a typo should not create directories somewhere on the file system
+        if not path.is_dir():
+            raise argparse.ArgumentTypeError(f"directory does not exist: {path}")
+        return path
+    path = pathlib.Path(os.environ["EVALUATION_DIR"]) / path
+    if path.exists() and not path.is_dir():
+        raise argparse.ArgumentTypeError(f"not a directory: {path}")
+    return path
