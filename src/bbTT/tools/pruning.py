@@ -21,10 +21,12 @@ def status(
     protected: dict[str, dict[str, str]],
     listed: list[str] | None,
     older_than: int | None,
-    needs_criterion: bool = False,
+    listed_flag: str,
 ) -> tuple[str, str]:
     """
-    Decide whether an entry may be pruned.
+    Decide whether an entry may be pruned. Nothing is pruned "by default": an entry is a candidate only
+    with an explicit selection (*listed*) or a minimum age (*older_than*). This holds for every kind,
+    a cache can be rebuilt but the rebuild costs time.
 
     Args:
         key (str): Hash, training name or run directory.
@@ -32,8 +34,7 @@ def status(
         protected (dict[str, dict[str, str]]): Protected entries of this kind, key -> entry with reason.
         listed (list[str] | None): Explicit selection (--hashes/--names); None for no selection.
         older_than (int | None): Minimum age in days; None for any age.
-        needs_criterion (bool): Whether an entry is a candidate only with an explicit selection or age
-            (models and runs: nothing is pruned "by default").
+        listed_flag (str): Name of the tool's selection flag for the notes, "--hashes" or "--names".
 
     Returns:
         tuple[str, str]: Status and the note that explains a non-candidate.
@@ -41,11 +42,11 @@ def status(
     if key in protected:
         return "protected", protected[key].get("reason", "")
     if listed is not None and key not in listed:
-        return "not listed", "--names" if needs_criterion else "--hashes"
+        return "not listed", listed_flag
     if older_than is not None and age < older_than:
         return "too young", f"--older-than {older_than}"
-    if needs_criterion and listed is None and older_than is None:
-        return "no criterion", "give --names or --older-than"
+    if listed is None and older_than is None:
+        return "no criterion", f"give {listed_flag} or --older-than"
     return "candidate", ""
 
 

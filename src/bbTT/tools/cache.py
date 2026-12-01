@@ -76,6 +76,7 @@ def prune_table(
 ) -> pd.DataFrame:
     """
     Every cache with a status that says whether it may be pruned and, if not, why.
+    A cache is a candidate only with ``--hashes`` or ``--older-than``.
 
     Args:
         cache_root (pathlib.Path): ``$CACHE_DIR``.
@@ -86,7 +87,7 @@ def prune_table(
 
     Returns:
         pd.DataFrame: Index hash; columns ``status``, ``eras``, ``age_days``, ``bytes``, ``size``, ``modified``,
-        ``note``; status one of current, protected, candidate, too young (--older-than), not listed (--hashes).
+        ``note``; status one of current, protected, candidate, no criterion, too young (--older-than), not listed (--hashes).
     """
     rows = {}
     for path in sorted(cache_root.iterdir()):
@@ -97,7 +98,7 @@ def prune_table(
         if name == current_hash:
             status, note = "current", ""
         else:
-            status, note = pruning.status(name, age, protected, hashes, older_than)
+            status, note = pruning.status(name, age, protected, hashes, older_than, listed_flag="--hashes")
         size = storage.directory_size(path)
         rows[name] = {
             "status": status,
@@ -123,13 +124,14 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "The data caches under $CACHE_DIR: a quick overview (--ls), the files of one cache (--files), or the prune "
             "view (--prune) that gives every cache a status and deletes the candidates with --delete. The current "
-            "config's cache and the protected ones are never candidates."
+            "config's cache and the protected ones are never candidates, the others only when named with --hashes or "
+            "older than --older-than."
         ),
         epilog=(
             "examples:\n"
             "  bbtt-cache --ls\n"
             "  bbtt-cache --files current\n"
-            "  bbtt-cache --prune                                # every cache with its status, nothing happens\n"
+            "  bbtt-cache --prune                                # statuses only, nothing is a candidate without a criterion\n"
             "  bbtt-cache --prune --older-than 14 --delete       # asks before deleting\n"
             "  bbtt-cache --prune --hashes 7f3c0b19aa --delete --yes\n"
             "  bbtt-cache --protect 7f3c0b19aa baseline without regressor features\n"

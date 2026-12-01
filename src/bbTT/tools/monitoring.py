@@ -70,7 +70,7 @@ def prune_table(tensorboard_dir: pathlib.Path, protected: dict[str, dict[str, st
     rows = {}
     for path in run_dirs(tensorboard_dir):
         info = describe(path)
-        state, note = pruning.status(path.name, info["age_days"], protected, names, older_than, needs_criterion=True)
+        state, note = pruning.status(path.name, info["age_days"], protected, names, older_than, listed_flag="--names")
         rows[path.name] = {"status": state, **info, "note": note}
     columns = ["status", "folds", "age_days", "bytes", "size", "modified", "note"]
     return pruning.order(pd.DataFrame.from_dict(rows, orient="index", columns=columns).rename_axis("run"))

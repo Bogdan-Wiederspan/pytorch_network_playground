@@ -83,7 +83,7 @@ def prune_table(models_dir: pathlib.Path, protected: dict[str, dict[str, str]], 
     rows = {}
     for name, paths in model_files(models_dir).items():
         info = describe(paths)
-        state, note = pruning.status(name, info["age_days"], protected, names, older_than, needs_criterion=True)
+        state, note = pruning.status(name, info["age_days"], protected, names, older_than, listed_flag="--names")
         rows[name] = {"status": state, **info, "note": note}
     columns = ["status", "checkpoints", "exports", "age_days", "bytes", "size", "modified", "note"]
     return pruning.order(pd.DataFrame.from_dict(rows, orient="index", columns=columns).rename_axis("name"))
