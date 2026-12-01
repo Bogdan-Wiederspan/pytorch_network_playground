@@ -62,11 +62,6 @@ def cache_selection(parser: argparse.ArgumentParser) -> None:
     _selection(parser, flags.current, flags.hash_, required=False)
 
 
-def cache_ls_selection(parser: argparse.ArgumentParser) -> None:
-    """``--all | --hash``, one of them."""
-    _selection(parser, flags.all_, flags.hash_, required=True)
-
-
 def stats_selection(parser: argparse.ArgumentParser) -> None:
     """``--list | --show``, one of them."""
     _selection(parser, flags.list_, flags.show, required=True)
@@ -80,6 +75,11 @@ def features_selection(parser: argparse.ArgumentParser) -> None:
 def runs_selection(parser: argparse.ArgumentParser) -> None:
     """``--all | --models | --exports | --tensorboard``, one of them."""
     _selection(parser, flags.all_, flags.models, flags.exports, flags.tensorboard, required=True)
+
+
+def cache_mode(parser: argparse.ArgumentParser) -> None:
+    """``--ls | --files | --prune``, at most one (the protected-list flags work without a mode)."""
+    _selection(parser, flags.ls, flags.files, flags.prune, required=False)
 
 
 def tb_selection(parser: argparse.ArgumentParser) -> None:

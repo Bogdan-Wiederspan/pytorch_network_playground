@@ -8,7 +8,7 @@ import re
 
 import pandas as pd
 
-from bbTT.tools.cache_ls import directory_size, human_size
+from bbTT.tools.storage import directory_size, human_size
 from bbTT.cli import ParserBuilder
 from bbTT.tools import render
 

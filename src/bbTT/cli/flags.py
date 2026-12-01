@@ -51,10 +51,6 @@ def bind_all(target: Target) -> None:
     target.add_argument("--bind-all", action="store_true", help="Tensorboard listens on all interfaces instead of localhost only.")
 
 
-def caches(target: Target) -> None:
-    target.add_argument("--caches", action="store_true", help="Prune data caches under $CACHE_DIR: candidates are the caches of other configs than the current one.")
-
-
 def checkpoint_src(target: Target) -> None:
     target.add_argument(
         "--checkpoint_src",
@@ -129,6 +125,10 @@ def file_(target: Target) -> None:
     target.add_argument("--file", type=pathlib.Path, default=None, help="Scan file with 'grid', 'points' and 'overrides' (json).")
 
 
+def files(target: Target) -> None:
+    target.add_argument("--files", metavar="HASH", default=None, help="The files of one cache; 'current' for the current config's hash.")
+
+
 def filter_(target: Target) -> None:
     target.add_argument("--filter", metavar="TEXT", default=None, help="Only the runs whose directory name contains TEXT.")
 
@@ -173,6 +173,10 @@ def head(target: Target) -> None:
 
 def list_(target: Target) -> None:
     target.add_argument("--list", action="store_true", help="List the entries and what their fingerprints say.")
+
+
+def ls(target: Target) -> None:
+    target.add_argument("--ls", action="store_true", help="Quick overview, one line per entry.")
 
 
 def list_overrides(target: Target) -> None:
@@ -251,10 +255,14 @@ def protect(target: Target) -> None:
     target.add_argument(
         "--protect",
         nargs="+",
-        metavar=("KIND", "KEY"),
+        metavar=("KEY", "REASON"),
         default=None,
-        help="Add an entry to the protected list, never pruned: KIND (cache, model, run), KEY (hash, training name, run directory), optional reason.",
+        help="Add an entry to the protected list, never pruned: the key (hash, training name, run directory) and an optional reason.",
     )
+
+
+def prune(target: Target) -> None:
+    target.add_argument("--prune", action="store_true", help="Prune view: every entry with a status (current, protected, candidate, why not), candidates deleted with --delete.")
 
 
 def protected(target: Target) -> None:
@@ -355,7 +363,7 @@ def tools(target: Target) -> None:
 
 
 def unprotect(target: Target) -> None:
-    target.add_argument("--unprotect", nargs=2, metavar=("KIND", "KEY"), default=None, help="Remove an entry from the protected list.")
+    target.add_argument("--unprotect", metavar="KEY", default=None, help="Remove an entry from the protected list.")
 
 
 def types_(target: Target) -> None:
