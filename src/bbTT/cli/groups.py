@@ -62,14 +62,9 @@ def cache_selection(parser: argparse.ArgumentParser) -> None:
     _selection(parser, flags.current, flags.hash_, required=False)
 
 
-def stats_selection(parser: argparse.ArgumentParser) -> None:
-    """``--list | --show``, one of them."""
-    _selection(parser, flags.list_, flags.show, required=True)
-
-
 def features_selection(parser: argparse.ArgumentParser) -> None:
-    """``--current | --all``, one of them."""
-    _selection(parser, flags.current, flags.all_, required=True)
+    """``--current | --all | --statistics | --show``, one of them."""
+    _selection(parser, flags.current, flags.all_, flags.statistics, flags.show, required=True)
 
 
 def cache_mode(parser: argparse.ArgumentParser) -> None:

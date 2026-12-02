@@ -95,22 +95,25 @@ def tool_table() -> pd.DataFrame:
     return pd.DataFrame.from_dict(rows, orient="index").rename_axis("tool")
 
 
-def format_flags(table: pd.DataFrame) -> str:
+def format_flags(table: pd.DataFrame, width: int = 100) -> str:
     """
-    One block per flag: name, option strings and default on the first line, the help text wrapped below.
+    One block per flag: name, option strings and default on the first line, the help text wrapped below,
+    the blocks separated by dotted lines.
 
     Args:
         table (pd.DataFrame): As returned by :func:`flag_table`.
+        width (int): Line width of the listing.
 
     Returns:
         str: The listing.
     """
-    lines = []
+    blocks = []
     for name, row in table.iterrows():
         default = f"  (default: {row.default})" if row.default != "" else ""
-        lines.append(f"  {name:<18} {row.option}{default}")
-        lines.append(textwrap.fill(row.help, width=100, initial_indent=" " * 21, subsequent_indent=" " * 21))
-    return "\n".join(lines)
+        head = f"  {name:<18} {row.option}{default}"
+        body = textwrap.fill(row.help, width=width, initial_indent=" " * 21, subsequent_indent=" " * 21)
+        blocks.append(f"{head}\n{body}")
+    return f"\n{render.rule(width, dotted=True)}\n".join(blocks)
 
 
 def build_parser() -> argparse.ArgumentParser:

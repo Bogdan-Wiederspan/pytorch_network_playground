@@ -57,7 +57,7 @@ def checkpoint_src(target: Target) -> None:
         "-c_src",
         dest="path",
         type=pathlib.Path,
-        required=True,
+        default=None,  # required for export, evaluate and checkpoint-info, checked by the tools after parsing
         help=(
             "Checkpoint(s) to load. A training name (--save_model_name) stands for ${MODELS_DIR}/<name>_fold<k>.pt, "
             "one file per fold of --fold. A value ending in .pt is one checkpoint file, relative to ${MODELS_DIR} "
@@ -160,7 +160,7 @@ def hash_(target: Target) -> None:
 
 
 def hashes(target: Target) -> None:
-    target.add_argument("--hashes", nargs="+", metavar="HASH", default=None, help="Restrict to these cache hashes.")
+    target.add_argument("--hashes", nargs="+", metavar="HASH", default=None, help="Restrict to these cache hashes, glob patterns allowed ('7f3c*').")
 
 
 def head(target: Target) -> None:
@@ -173,10 +173,6 @@ def head(target: Target) -> None:
             "mapping of them (see BaseModel.HEADS); 'binned' exists only for binned models. (default: probabilities)"
         ),
     )
-
-
-def list_(target: Target) -> None:
-    target.add_argument("--list", action="store_true", help="List the entries and what their fingerprints say.")
 
 
 def ls(target: Target) -> None:
@@ -194,7 +190,7 @@ def list_overrides(target: Target) -> None:
 
 
 def names(target: Target) -> None:
-    target.add_argument("--names", nargs="+", metavar="NAME", default=None, help="Restrict to these entries (training names, run directories).")
+    target.add_argument("--names", nargs="+", metavar="NAME", default=None, help="Restrict to these entries (training names, run directories), glob patterns allowed ('lrscan-*').")
 
 
 def num_threads(target: Target) -> None:
@@ -289,9 +285,9 @@ def rebuild_cache(target: Target) -> None:
 def results(target: Target) -> None:
     target.add_argument(
         "--results",
-        metavar="PREFIX",
+        metavar="PATTERN",
         default=None,
-        help="Scan results: best loss and iteration of every checkpoint whose training name starts with PREFIX, with the config fields that differ between them.",
+        help="Scan results: best loss and iteration of every checkpoint whose training name matches the glob PATTERN ('lrscan-*', a bare name matches exactly), with the config fields that differ between them.",
     )
 
 
@@ -358,7 +354,11 @@ def scan(target: Target) -> None:
 
 
 def show(target: Target) -> None:
-    target.add_argument("--show", metavar="FINGERPRINT", default=None, help="Show one entry by its fingerprint, 'latest' for the newest.")
+    target.add_argument("--show", metavar="FINGERPRINT", default=None, help="Show one statistics file by its fingerprint, 'latest' for the newest.")
+
+
+def statistics(target: Target) -> None:
+    target.add_argument("--statistics", action="store_true", help="The cached standardization statistics files of a cache and what their fingerprints say.")
 
 
 def tensorboard_name(target: Target) -> None:

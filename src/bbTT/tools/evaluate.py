@@ -38,6 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     # parse first: the help and argument errors must not wait for the torch import
     parser = build_parser()
     args = ParserBuilder.parse(parser, argv)
+    if args.path is None:
+        parser.error("--checkpoint_src/-c_src is required")
 
     from bbTT.checkpoint.paths import CheckpointNotFoundError
     from bbTT.evaluation.evaluate import run  # local import: torch, only needed to run

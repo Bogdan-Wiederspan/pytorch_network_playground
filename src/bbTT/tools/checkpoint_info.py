@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import pathlib
 from typing import Any
 
@@ -171,11 +172,12 @@ def build_parser() -> argparse.ArgumentParser:
         argparse.ArgumentParser: The tool's parser, also read by ``bbtt-help``.
     """
     return ParserBuilder(
-        "load_checkpoint", "optimizer", "config", "diff",
+        "ls", "load_checkpoint", "optimizer", "config", "diff",
         prog="bbtt-checkpoint-info",
         description="Show what a checkpoint holds: training state, optimizer and scheduler state, and its config, optionally diffed.",
         epilog=(
             "examples:\n"
+            "  bbtt-checkpoint-info --ls                         # the trainings that can be named with -c_src\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0,1 --optimizer\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0 --diff current\n"
@@ -241,6 +243,16 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = build_parser()
     args = ParserBuilder.parse(parser, argv)
+    if args.ls:
+        # the overview of bbtt-models, to see what can be named with -c_src
+        from bbTT.tools.models import overview
+
+        models_dir = pathlib.Path(os.environ["MODELS_DIR"])
+        with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):
+            print(render.table(overview(models_dir), f"trainings in {models_dir}"))
+        return 0
+    if args.path is None:
+        parser.error("--checkpoint_src/-c_src is required (or --ls to list the trainings)")
     # the checkpoint is named like for export/evaluate: a training name with one file per fold, or a file
     try:
         for index, source in enumerate(resolve_checkpoints(args.path, args.fold)):

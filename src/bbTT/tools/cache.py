@@ -184,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
 
         # --- prune ----------------------------------------------------------------------------------------
         table = prune_table(cache_root, current_hash, protected, args.hashes, args.older_than)
-        print(render.table(table.drop(columns="bytes"), f"caches in {cache_root}"))
+        print(render.table(table.drop(columns="bytes"), f"caches in {cache_root}", highlight=pruning.HIGHLIGHT))
     pruning.check_listed(parser, table, listed=args.hashes, listed_flag="--hashes")
     # see pruning.prune for the race with running trainings and pruning.remove_path for symlinks
     return pruning.prune(table, "caches", args.delete, args.yes, lambda name: [cache_root / name])

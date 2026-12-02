@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import os
 import pathlib
 
@@ -101,14 +102,14 @@ def prune_table(models_dir: pathlib.Path, protected: dict[str, dict[str, str]], 
     return pruning.order(pd.DataFrame.from_dict(rows, orient="index", columns=columns).rename_axis("name"))
 
 
-def results_table(models_dir: pathlib.Path, prefix: str) -> pd.DataFrame:
+def results_table(models_dir: pathlib.Path, pattern: str) -> pd.DataFrame:
     """
-    The outcome of a scan: every checkpoint of the trainings starting with *prefix*, best first, next to the
+    The outcome of a scan: every checkpoint of the trainings matching *pattern*, best first, next to the
     config fields in which the checkpoints differ (the scanned values), so the table explains the ranking.
 
     Args:
         models_dir (pathlib.Path): ``$MODELS_DIR``.
-        prefix (str): Training name prefix, e.g. the ``-sn`` base name of ``bbtt-train-scan``.
+        pattern (str): Glob pattern on the training name, e.g. ``lrscan-*``; a bare name matches exactly.
 
     Returns:
         pd.DataFrame: Index (name, fold); columns ``iteration``, ``best_loss``, then one per differing config field.
@@ -116,7 +117,7 @@ def results_table(models_dir: pathlib.Path, prefix: str) -> pd.DataFrame:
     rows: dict[tuple[str, int], dict[str, object]] = {}
     configs: dict[tuple[str, int], dict[str, object]] = {}
     for name, paths in model_files(models_dir).items():
-        if not name.startswith(prefix):
+        if not fnmatch.fnmatchcase(name, pattern):
             continue
         for path in paths:
             if path.suffix != CHECKPOINT_SUFFIX:
@@ -152,7 +153,7 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "List and prune the trainings in $MODELS_DIR, checkpoints and exports grouped by training name.\n\n"
             "Checkpoints are <name>_fold<k>.pt, exports <name>_fold<k>.pt2. A quick overview (--ls), the prune view\n"
-            "(--prune), or the results of a scan (--results PREFIX): best loss per checkpoint next to the config fields\n"
+            "(--prune), or the results of a scan (--results PATTERN): best loss per checkpoint next to the config fields\n"
             "that differ. A training is a candidate only when named with --names or older than --older-than; protected\n"
             "ones never. Deletion removes all folds and exports of the name."
         ),
@@ -162,7 +163,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  bbtt-models --prune                                # statuses only, nothing is a candidate without a criterion\n"
             "  bbtt-models --prune --older-than 60\n"
             "  bbtt-models --prune --names lrscan-lr1e-3 lrscan-lr3e-3 --delete\n"
-            "  bbtt-models --results lrscan                       # loads the checkpoints (torch), best loss first\n"
+            "  bbtt-models --results 'lrscan-*'                   # loads the checkpoints (torch), best loss first\n"
             "  bbtt-models --protect monitoring_v2 best model for the note\n"
             "  bbtt-models --protected"
         ),
@@ -198,9 +199,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.results:
             table = results_table(models_dir, args.results)
-            print(render.table(table, f"scan results of {args.results}* in {models_dir}", formatters={"iteration": "{:_}".format, "best_loss": "{:.5f}".format}))
+            print(render.table(table, f"scan results of {args.results} in {models_dir}", formatters={"iteration": "{:_}".format, "best_loss": "{:.5f}".format}))
             return 0
         table = prune_table(models_dir, protected, args.names, args.older_than)
-        print(render.table(table.drop(columns="bytes"), f"trainings in {models_dir}"))
+        print(render.table(table.drop(columns="bytes"), f"trainings in {models_dir}", highlight=pruning.HIGHLIGHT))
     pruning.check_listed(parser, table, listed=args.names, listed_flag="--names")
     return pruning.prune(table, "trainings", args.delete, args.yes, lambda name: files[name])

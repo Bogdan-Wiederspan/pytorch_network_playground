@@ -74,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     # parse first, in this interpreter: the help and argument errors need neither torch nor the switch
     parser = build_parser()
     args = ParserBuilder.parse(parser, argv)
+    if args.path is None:
+        parser.error("--checkpoint_src/-c_src is required")
 
     export_python = os.environ.get("EXPORT_PYTHON", "")
     is_other_interpreter = bool(export_python) and pathlib.Path(export_python).resolve() != pathlib.Path(sys.executable).resolve()

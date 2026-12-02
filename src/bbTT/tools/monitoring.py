@@ -128,6 +128,6 @@ def main(argv: list[str] | None = None) -> int:
             print(render.table(overview(tensorboard_dir), f"tensorboard runs in {tensorboard_dir}"))
             return 0
         table = prune_table(tensorboard_dir, protected, args.names, args.older_than)
-        print(render.table(table.drop(columns="bytes"), f"tensorboard runs in {tensorboard_dir}"))
+        print(render.table(table.drop(columns="bytes"), f"tensorboard runs in {tensorboard_dir}", highlight=pruning.HIGHLIGHT))
     pruning.check_listed(parser, table, listed=args.names, listed_flag="--names")
     return pruning.prune(table, "runs", args.delete, args.yes, lambda run: [tensorboard_dir / run])
