@@ -77,6 +77,11 @@ def cache_mode(parser: argparse.ArgumentParser) -> None:
     _selection(parser, flags.ls, flags.files, flags.prune, required=False)
 
 
+def models_mode(parser: argparse.ArgumentParser) -> None:
+    """``--ls | --prune | --results``, at most one (the protected-list flags work without a mode)."""
+    _selection(parser, flags.ls, flags.prune, flags.results, required=False)
+
+
 def prune_mode(parser: argparse.ArgumentParser) -> None:
     """``--ls | --prune``, at most one (the protected-list flags work without a mode)."""
     _selection(parser, flags.ls, flags.prune, required=False)

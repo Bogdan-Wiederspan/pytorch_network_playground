@@ -9,6 +9,7 @@ import pandas as pd
 from bbTT.checkpoint.paths import CHECKPOINT_SUFFIX, EXPORT_SUFFIX, split_checkpoint_name
 from bbTT.cli import ParserBuilder
 from bbTT.tools import pruning, render, storage
+from bbTT.tools.checkpoint_info import flatten, load_checkpoint, stringify_keys
 
 KIND = "model"
 
@@ -100,19 +101,59 @@ def prune_table(models_dir: pathlib.Path, protected: dict[str, dict[str, str]], 
     return pruning.order(pd.DataFrame.from_dict(rows, orient="index", columns=columns).rename_axis("name"))
 
 
+def results_table(models_dir: pathlib.Path, prefix: str) -> pd.DataFrame:
+    """
+    The outcome of a scan: every checkpoint of the trainings starting with *prefix*, best first, next to the
+    config fields in which the checkpoints differ (the scanned values), so the table explains the ranking.
+
+    Args:
+        models_dir (pathlib.Path): ``$MODELS_DIR``.
+        prefix (str): Training name prefix, e.g. the ``-sn`` base name of ``bbtt-train-scan``.
+
+    Returns:
+        pd.DataFrame: Index (name, fold); columns ``iteration``, ``best_loss``, then one per differing config field.
+    """
+    rows: dict[tuple[str, int], dict[str, object]] = {}
+    configs: dict[tuple[str, int], dict[str, object]] = {}
+    for name, paths in model_files(models_dir).items():
+        if not name.startswith(prefix):
+            continue
+        for path in paths:
+            if path.suffix != CHECKPOINT_SUFFIX:
+                continue
+            checkpoint = load_checkpoint(path)
+            _, fold = split_checkpoint_name(path)
+            key = (name, checkpoint.get("fold", fold))
+            state = checkpoint.get("checkpoint_state_dict", {})
+            rows[key] = {"iteration": checkpoint["iteration"], "best_loss": state.get("best_loss", checkpoint["loss"])}
+            configs[key] = flatten(stringify_keys(checkpoint["full_config"]))
+    if not rows:
+        return pd.DataFrame(columns=["iteration", "best_loss"], index=pd.MultiIndex.from_tuples([], names=["name", "fold"]))
+
+    # a field belongs to the table when at least two checkpoints disagree on it
+    fields = sorted({field for config in configs.values() for field in config})
+    differing = [field for field in fields if len({str(config.get(field, "-")) for config in configs.values()}) > 1]
+    for key, config in configs.items():
+        rows[key].update({field: config.get(field, "-") for field in differing})
+    frame = pd.DataFrame.from_dict(rows, orient="index")
+    frame.index = pd.MultiIndex.from_tuples(list(rows), names=["name", "fold"])
+    return frame.sort_values("best_loss")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     Returns:
         argparse.ArgumentParser: The tool's parser, also read by ``bbtt-help``.
     """
     return ParserBuilder(
-        "prune_mode", "names", "older_than", "delete", "yes", "protect", "unprotect", "protected",
+        "models_mode", "names", "older_than", "delete", "yes", "protect", "unprotect", "protected",
         prog="bbtt-models",
         # the first line is what bbtt-help lists, keep it short
         description=(
             "List and prune the trainings in $MODELS_DIR, checkpoints and exports grouped by training name.\n\n"
-            "Checkpoints are <name>_fold<k>.pt, exports <name>_fold<k>.pt2. A quick overview (--ls) or the prune view\n"
-            "(--prune). A training is a candidate only when named with --names or older than --older-than; protected\n"
+            "Checkpoints are <name>_fold<k>.pt, exports <name>_fold<k>.pt2. A quick overview (--ls), the prune view\n"
+            "(--prune), or the results of a scan (--results PREFIX): best loss per checkpoint next to the config fields\n"
+            "that differ. A training is a candidate only when named with --names or older than --older-than; protected\n"
             "ones never. Deletion removes all folds and exports of the name."
         ),
         epilog=(
@@ -121,6 +162,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  bbtt-models --prune                                # statuses only, nothing is a candidate without a criterion\n"
             "  bbtt-models --prune --older-than 60\n"
             "  bbtt-models --prune --names lrscan-lr1e-3 lrscan-lr3e-3 --delete\n"
+            "  bbtt-models --results lrscan                       # loads the checkpoints (torch), best loss first\n"
             "  bbtt-models --protect monitoring_v2 best model for the note\n"
             "  bbtt-models --protected"
         ),
@@ -145,14 +187,18 @@ def main(argv: list[str] | None = None) -> int:
 
     files = model_files(models_dir)
     protected = pruning.protected_list(parser, args, KIND, exists=lambda key: key in files, index_name="name")
-    if not (args.ls or args.prune):
+    if not (args.ls or args.prune or args.results):
         if not pruning.used_protected_list(args):
-            parser.error("nothing to do: give --ls or --prune, or --protect/--unprotect/--protected")
+            parser.error("nothing to do: give --ls, --prune or --results, or --protect/--unprotect/--protected")
         return 0
 
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):
         if args.ls:
             print(render.table(overview(models_dir), f"trainings in {models_dir}"))
+            return 0
+        if args.results:
+            table = results_table(models_dir, args.results)
+            print(render.table(table, f"scan results of {args.results}* in {models_dir}", formatters={"iteration": "{:_}".format, "best_loss": "{:.5f}".format}))
             return 0
         table = prune_table(models_dir, protected, args.names, args.older_than)
         print(render.table(table.drop(columns="bytes"), f"trainings in {models_dir}"))

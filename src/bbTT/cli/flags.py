@@ -286,6 +286,15 @@ def rebuild_cache(target: Target) -> None:
     )
 
 
+def results(target: Target) -> None:
+    target.add_argument(
+        "--results",
+        metavar="PREFIX",
+        default=None,
+        help="Scan results: best loss and iteration of every checkpoint whose training name starts with PREFIX, with the config fields that differ between them.",
+    )
+
+
 def resume(target: Target) -> None:
     target.add_argument(
         "--resume",
