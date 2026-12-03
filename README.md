@@ -64,11 +64,21 @@ Run them from `DNN_ROOT`.
 
 ### Train a model
 Configure the model hyperparameters in `src/bbTT/configs/`.
-Checkpoints are written to `${MODELS_DIR}/<save_model_name>_fold<k>.pt`, logs to `TENSORBOARD_DIR`.
+Checkpoints are written to `${MODELS_DIR}/<save_model_name>_fold<k>_seed<s>.pt`, logs to `TENSORBOARD_DIR`.
 ```bash
 cd ${DNN_ROOT}
 bbtt-train -tn my_first_run -sn my_first_run -rc
 ```
+A training consists of members: one member is one pair of fold and seed. `--fold` and `--seed` say which ones are
+trained (default fold 0, seed 100), both accept comma separated lists and every pair is trained, one after another:
+```bash
+bbtt-train -tn my_first_run -sn my_first_run --fold 2 --seed 3          # one member
+bbtt-train -tn my_first_run -sn my_first_run --fold 0,1 --seed 0,1,2    # 6 members
+```
+To train members side by side (e.g. one batch job per member) start one call per member with the same `-tn` and `-sn`.
+Their curves end up in the same tensorboard run as `fold<k>/seed<s>`. Build the data cache once before the jobs
+start, the jobs must not run with `-rc`.
+
 `-tn` names the tensorboard run,
 `-sn` the checkpoints (required, both are run names and not part of the config),
 `-rc` rebuilds the preprocessed data cache (needed after changing the input data or the data config),
@@ -91,11 +101,11 @@ The scheduler (`ReduceLROnPlateau`) is fed the confirmed best loss of the checkp
 share one definition of "improvement".
 
 ### Resume a training
-A training can be continued from its checkpoint. Only the fold of the checkpoint is trained and the checkpoint
+A training can be continued from its checkpoint. Only the fold and seed of the checkpoint are trained and the checkpoint
 config is used, not the one in the code:
 ```bash
-bbtt-train -tn my_first_run -r my_first_run --fold 0
-bbtt-train -tn my_first_run -r my_first_run_fold0.pt   # the same checkpoint, given as file
+bbtt-train -tn my_first_run -r my_first_run --fold 0 --seed 100
+bbtt-train -tn my_first_run -r my_first_run_fold0_seed100.pt   # the same checkpoint, given as file
 ```
 `-r` names a checkpoint like `--checkpoint_src` does, see [Naming a checkpoint](#naming-a-checkpoint).
 
@@ -108,9 +118,9 @@ To take single values from the current code config instead of the checkpoint, na
 paths. A whole sub config works as well:
 ```bash
 # train longer than the checkpoint config says
-bbtt-train -tn my_first_run -r my_first_run --fold 0 -o training_config.max_train_iteration
+bbtt-train -tn my_first_run -r my_first_run --fold 0 --seed 100 -o training_config.max_train_iteration
 # replace the whole monitoring settings
-bbtt-train -tn my_first_run -r my_first_run --fold 0 -o record_config
+bbtt-train -tn my_first_run -r my_first_run --fold 0 --seed 100 -o record_config
 ```
 `--list-overrides` prints every path `-o` accepts together with its current code value and exits.
 Some paths are protected and cannot be overridden: `model_building_config` defines the architecture the
@@ -124,7 +134,7 @@ checkpoint are dropped and start fresh.
 # 2 x 2 grid, check names and values first
 bbtt-train-scan -sn lrscan --scan optimizer_config.lr=1e-3,3e-3 --scan optimizer_config.adamw.weight_decay=1e-1,1e-2 --dry-run
 # explicit points instead of a grid, and one override shared by all points
-bbtt-train-scan -sn lrscan --point optimizer_config.lr=1e-3 optimizer_config.max_grad_norm=1.0 --point optimizer_config.lr=3e-3 -o training_config.seed=1
+bbtt-train-scan -sn lrscan --point optimizer_config.lr=1e-3 optimizer_config.max_grad_norm=1.0 --point optimizer_config.lr=3e-3 -o training_config.label_smoothing=0.1
 ```
 `--scan PATH=V1,V2` gives the values of one path, several `--scan` form the cartesian product. Commas inside
 brackets belong to the value (`--scan 'optimizer_config.adamw.betas=(0.9,0.98),(0.9,0.999)'`).
@@ -148,35 +158,37 @@ their value the same way:
 
 | value | meaning |
 |---|---|
-| `my_first_run` | training name: `${MODELS_DIR}/my_first_run_fold<k>.pt` for every fold of `--fold` (default fold 0) |
-| `my_first_run_fold0.pt` | one checkpoint file in `${MODELS_DIR}` |
-| `/some/dir/my_first_run_fold0.pt` | exactly this file |
+| `my_first_run` | training name: `${MODELS_DIR}/my_first_run_fold<k>_seed<s>.pt` for every pair of `--fold` (default fold 0) and `--seed` (required) |
+| `my_first_run_fold0_seed100.pt` | one checkpoint file in `${MODELS_DIR}` |
+| `/some/dir/my_first_run_fold0_seed100.pt` | exactly this file |
 
-A value ending in `.pt` is a file, everything else a training name. A file brings its own fold (stored in the
-checkpoint); a differing `--fold` is reported and ignored. Dots in a training name are written as `p`
+A value ending in `.pt` is a file, everything else a training name. A file brings its own fold and seed (stored in the
+checkpoint); a differing `--fold` or `--seed` is reported and ignored. A training name has no default seed, which
+member is loaded must be said explicitly. Checkpoints written before the seed was part of the name
+(`<name>_fold<k>.pt`) are given as file. Dots in a training name are written as `p`
 (`weight_decay0.1` -> `weight_decay0p1`), when the checkpoint is written and when it is looked up.
 
 ### Evaluate your model
 A trained model is saved in a checkpoint.
 To evaluate it on either "test", "training" or "validation" set use `bbtt-evaluate`.
-Every fold is evaluated by its own checkpoint. Scores are saved to
-`<save_dst>/<data hash>_<name>_fold<k>_<split>.pt`, one file per fold and split. `--save_dst` is a directory: relative paths are placed in `${EVALUATION_DIR}` (the default), absolute paths are used as is.
+Every member (fold and seed) is evaluated by its own checkpoint. Scores are saved to
+`<save_dst>/<data hash>_<name>_fold<k>_seed<s>_<split>.pt`, one file per member and split. `--save_dst` is a directory: relative paths are placed in `${EVALUATION_DIR}` (the default), absolute paths are used as is.
 
 ```bash
-bbtt-evaluate --checkpoint_src my_first_run --fold 0,1,2 --evaluate_on test --batch_size 4096 --save_dst my_first_run  # -> ${EVALUATION_DIR}/my_first_run/<data hash>_my_first_run_fold0_test.pt, ..._fold1_test.pt, ..._fold2_test.pt
+bbtt-evaluate --checkpoint_src my_first_run --fold 0,1,2 --seed 100 --evaluate_on test --batch_size 4096 --save_dst my_first_run  # -> ${EVALUATION_DIR}/my_first_run/<data hash>_my_first_run_fold0_seed100_test.pt, ..._fold1_seed100_test.pt, ..._fold2_seed100_test.pt
 ```
-`--fold` and `--evaluate_on` accept comma separated lists, e.g. `--fold 0,1,2`. `--num_threads` limits the torch
+`--fold`, `--seed` and `--evaluate_on` accept comma separated lists, e.g. `--fold 0,1,2`. `--num_threads` limits the torch
 threads if the machine is shared.
 
 ### Export to .pt2
 
 Export a checkpoint to torch-export (`.pt2`) with a dynamic batch dimension.
 This is necessary when running the model with "Columnflow".
-The export is written next to the checkpoints as `${MODELS_DIR}/<name>_fold<k>.pt2`.
+The export is written next to the checkpoints as `${MODELS_DIR}/<name>_fold<k>_seed<s>.pt2`.
 
 ```bash
-bbtt-export --checkpoint_src my_first_run --fold 0,1
-bbtt-export --checkpoint_src my_first_run_fold0.pt
+bbtt-export --checkpoint_src my_first_run --fold 0,1 --seed 100
+bbtt-export --checkpoint_src my_first_run_fold0_seed100.pt
 ```
 A model's forward always returns logits; the heads it offers (`logits`, `probabilities`, and `binned` for binned
 models, see `BaseModel.HEADS`) are mappings of them. `--head` selects which one the exported graph returns

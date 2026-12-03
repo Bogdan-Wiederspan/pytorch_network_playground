@@ -22,8 +22,8 @@ class TensorboardLogger:
     Quantities with one line per element of the model (per block, per token pair) use the same trick with the
     element as sub-run, see log_lines. Everything without a mode (text, histograms) goes to the main run at ``<path>``.
 
-    A training with several folds uses one logger per fold below the run, see for_fold; the run itself only
-    carries what is common to the folds (the config).
+    A training has one logger per member (fold and seed) below the run, see for_member; the run itself only
+    carries what is common to the members (the config).
     """
 
     def __init__(self, name: str | None = None, path: str | None = None, run_dir: pathlib.Path | None = None):
@@ -34,27 +34,29 @@ class TensorboardLogger:
         Args:
             name (str, optional): Identity of the training, usually the config hash plus a resume suffix.
             path (str, optional): Custom run name given on the command line; replaces the timestamp.
-            run_dir (pathlib.Path, optional): Use this directory as is instead of composing one, see for_fold.
+            run_dir (pathlib.Path, optional): Use this directory as is instead of composing one, see for_member.
         """
         self.name = name
         self.log_dir = pathlib.Path(os.environ["TENSORBOARD_DIR"])
         self.path = self.logger_path(prefix=path) if run_dir is None else run_dir
         self._writers: dict[str | None, SummaryWriter] = {}
 
-    def for_fold(self, fold: int) -> TensorboardLogger:
+    def for_member(self, fold: int, seed: int) -> TensorboardLogger:
         """
-        Logger of one fold, writing below this run: ``<path>/fold<k>`` with its own mode and line sub-runs.
+        Logger of one member, writing below this run: ``<path>/fold<k>/seed<s>`` with its own mode and line sub-runs.
 
-        Every fold restarts its iterations at 0, so folds sharing a run would overlay each other at the same
-        steps. With one sub-run per fold the run regex ``/fold\\d/validation$`` compares them instead.
+        Every member restarts its iterations at 0, so members sharing a run would overlay each other at the same
+        steps. With one sub-run per member the run regex compares them instead: ``/fold0/seed\\d+/validation$``
+        shows the seeds of one fold, ``/fold\\d+/seed100/validation$`` the folds of one seed.
 
         Args:
             fold (int): Fold index.
+            seed (int): Seed of the member.
 
         Returns:
-            TensorboardLogger: Logger with its own writers, close it when the fold is done.
+            TensorboardLogger: Logger with its own writers, close it when the member is done.
         """
-        return TensorboardLogger(name=self.name, run_dir=self.path / f"fold{fold}")
+        return TensorboardLogger(name=self.name, run_dir=self.path / f"fold{fold}" / f"seed{seed}")
 
     @property
     def writer(self) -> SummaryWriter:

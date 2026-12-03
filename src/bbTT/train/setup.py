@@ -85,6 +85,7 @@ class TrainingComponents:
 def prepare_fold_data(
     full_config: FullConfig,
     current_fold: int,
+    current_seed: int,
     rebuild_cache: bool,
     save_cache: bool,
 ) -> FoldData:
@@ -97,6 +98,8 @@ def prepare_fold_data(
     Args:
         full_config (FullConfig): Complete configuration of the run.
         current_fold (int): Fold whose test part is held out.
+        current_seed (int): Seed of the member. Shuffles the events before the training/validation split and
+            seeds the sample cursors.
         rebuild_cache (bool): Rebuild the event cache instead of reading it.
         save_cache (bool): Write a rebuilt event cache to disk.
 
@@ -110,7 +113,7 @@ def prepare_fold_data(
         events=events,
         c_fold=current_fold,
         k_fold=full_config.training_config.k_fold,
-        seed=full_config.training_config.seed,
+        seed=current_seed,
         training_percentage=full_config.training_config.train_ratio,
         randomize=full_config.training_config.randomize,
     )
@@ -125,11 +128,11 @@ def prepare_fold_data(
 
     logger_inst.info("Create Sampler")
     training_sampler = sampler.create_sampler(
-        train_events, train=True, weight_aggregator_inst=weight_aggregator, full_config=full_config
+        train_events, train=True, weight_aggregator_inst=weight_aggregator, full_config=full_config, seed=current_seed
     )
     del train_events
     validation_sampler = sampler.create_sampler(
-        validation_events, train=False, weight_aggregator_inst=weight_aggregator, full_config=full_config
+        validation_events, train=False, weight_aggregator_inst=weight_aggregator, full_config=full_config, seed=current_seed
     )
     del validation_events
 
@@ -156,17 +159,19 @@ def prepare_fold_data(
 def build_training_components(
     full_config: FullConfig,
     current_fold: int,
+    current_seed: int,
     training_sampler: ProcessSampler,
     checkpoint_name: str,
 ) -> TrainingComponents:
     """
-    Build model, optimizer, losses, scheduler, checkpoint and monitor hooks for one fold.
+    Build model, optimizer, losses, scheduler, checkpoint and monitor hooks for one member (fold and seed).
 
     Expects the standardization statistics to be set in `full_config` already, the model reads them.
 
     Args:
         full_config (FullConfig): Complete configuration of the run, with fold statistics applied.
         current_fold (int): Fold the checkpoint is named after.
+        current_seed (int): Seed the checkpoint is named after.
         training_sampler (ProcessSampler): Needed by the loss initialisation for the class weights.
         checkpoint_name (str): Name the checkpoints of this run are written under (command line --save_model_name).
 
@@ -184,6 +189,7 @@ def build_training_components(
     checkpoint_inst = CheckPoint(
         checkpoint_name=checkpoint_name,
         checkpoint_fold=current_fold,
+        checkpoint_seed=current_seed,
         patience=full_config.record_config.checkpoint_patience,
         delta=full_config.record_config.checkpoint_delta,
         confirm=full_config.record_config.checkpoint_confirm,

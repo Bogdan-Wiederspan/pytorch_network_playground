@@ -18,14 +18,15 @@ logger_inst = get_logger(__name__)
 def export_pt2(
     model_inst: torch.nn.Module,
     name: str,
-    fold: str,
+    fold: int | str,
+    seed: int | str,
     base_dir: str | None = None,
     head: HEAD_CHOICE = "probabilities",
     add_activation: ACTIVATION_CHOICE = "identity",
 ) -> pathlib.Path:
     """
     Takes *model_inst* and export it to pt2 format, with dynamic batch dimension.
-    The exported model is stored as ``<base_dir>/<name>_fold<fold>.pt2``.
+    The exported model is stored as ``<base_dir>/<name>_fold<fold>_seed<seed>.pt2``.
 
     The model's forward returns logits; the exported graph returns the selected *head* (see BaseModel.HEADS).
     An extra activation can be wrapped on top of that head (*add_activation*), which only makes sense on the
@@ -34,7 +35,8 @@ def export_pt2(
     Args:
         model_inst (torch.nn.Module): PyTorch model instance, no path.
         name (str): Name of the model, used to name the result.
-        fold (str): Current fold of the model. Is part of the naming scheme
+        fold (int | str): Current fold of the model. Is part of the naming scheme
+        seed (int | str): Seed the model was trained with. Is part of the naming scheme
         base_dir (str | None, optional): Directory where model is stored, if None take from MODELS_DIR environment. Defaults to None.
         head (HEAD_CHOICE, optional): Head the exported model returns. Defaults to "probabilities".
         add_activation (ACTIVATION_CHOICE, optional): Extra activation applied on top of the selected head, "identity" adds nothing.
@@ -86,7 +88,7 @@ def export_pt2(
     if base_dir is None:
         base_dir = os.environ["MODELS_DIR"]
 
-    dst = pathlib.Path(base_dir) / export_file_name(name, fold)
+    dst = pathlib.Path(base_dir) / export_file_name(name, fold, seed)
     torch.export.save(exp,dst)
     return dst
 
@@ -122,7 +124,7 @@ def compare_pt2_with_original(
 
 def run(args: argparse.Namespace) -> int:
     """
-    Run ``bbtt-export`` with already parsed arguments: export the checkpoints of the given folds to .pt2.
+    Run ``bbtt-export`` with already parsed arguments: export the checkpoints of the given folds and seeds to .pt2.
     The tool parses before it imports this module, so the help and argument errors do not wait for torch.
 
     Args:
@@ -133,20 +135,21 @@ def run(args: argparse.Namespace) -> int:
     """
     # the consumer must load the graph with the same torch, so make the pair visible in every export log
     logger_inst.info(f"Export with python {sys.executable} and torch {torch.__version__}")
-    # one checkpoint file per fold of a training name, or the one given file
-    for source in resolve_checkpoints(args.path, args.fold):
-        model_inst, _, fold = rebuild_checkpoint_information(source)
-        logger_inst.info(f"Export fold {fold} with model checkpoint from {source.path}")
+    # one checkpoint file per pair of fold and seed of a training name, or the one given file
+    for source in resolve_checkpoints(args.path, args.fold, args.seed):
+        model_inst, _, fold, seed = rebuild_checkpoint_information(source)
+        logger_inst.info(f"Export fold {fold}, seed {seed} with model checkpoint from {source.path}")
 
-        # the export is named like its checkpoint: <name>_fold<k>.pt2
+        # the export is named like its checkpoint: <name>_fold<k>_seed<s>.pt2
         dst = export_pt2(
             model_inst,
             name=source.name,
             fold=fold,
+            seed=seed,
             head=args.head,
             add_activation=args.add_activation,
         )
-        logger_inst.info(f"Exported fold {fold} to {dst}")
+        logger_inst.info(f"Exported fold {fold}, seed {seed} to {dst}")
     return 0
 
 

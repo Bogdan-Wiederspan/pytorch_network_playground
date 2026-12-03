@@ -9,7 +9,13 @@ from typing import Any
 
 import pandas as pd
 
-from bbTT.checkpoint.paths import CheckpointNotFoundError, CheckpointSource, checkpoint_fold, resolve_checkpoints
+from bbTT.checkpoint.paths import (
+    CheckpointNotFoundError,
+    CheckpointSource,
+    checkpoint_fold,
+    checkpoint_seed,
+    resolve_checkpoints,
+)
 from bbTT.cli import ParserBuilder
 from bbTT.tools import render
 
@@ -110,13 +116,15 @@ def format_config(config: dict[str, Any]) -> str:
     return "\n\n".join(blocks)
 
 
-def training_summary(path: pathlib.Path, checkpoint: dict[str, Any]) -> dict[str, Any]:
+def training_summary(path: pathlib.Path, checkpoint: dict[str, Any], fold: int, seed: int) -> dict[str, Any]:
     """
     The head lines: which training state this is and which tensorboard run belongs to it.
 
     Args:
         path (pathlib.Path): Checkpoint file.
         checkpoint (dict[str, Any]): Loaded checkpoint.
+        fold (int): Fold of the checkpoint, see ``paths.checkpoint_fold``.
+        seed (int): Seed of the checkpoint, see ``paths.checkpoint_seed``.
 
     Returns:
         dict[str, Any]: Label -> value, in display order.
@@ -127,7 +135,8 @@ def training_summary(path: pathlib.Path, checkpoint: dict[str, Any]) -> dict[str
     state = checkpoint.get("checkpoint_state_dict", {})
     return {
         "file": path,
-        "fold": checkpoint["fold"],
+        "fold": fold,
+        "seed": seed,
         "iteration": checkpoint["iteration"],
         "loss (written)": checkpoint["loss"],
         "best loss (confirmed)": state.get("best_loss", MISSING),
@@ -166,6 +175,26 @@ def optimizer_summary(checkpoint: dict[str, Any]) -> tuple[pd.DataFrame, dict[st
     return table, flat
 
 
+def parse_diff_target(target: str) -> tuple[str, int | None, int | None]:
+    """
+    Split the checkpoint form of ``--diff``.
+
+    Args:
+        target (str): ``name``, ``name:fold`` or ``name:fold:seed``.
+
+    Returns:
+        tuple[str, int | None, int | None]: Name, fold and seed; None for a part that was not given.
+
+    Raises:
+        ValueError: If there are more than three parts, or fold or seed are no integers.
+    """
+    name, *numbers = target.split(":")
+    if len(numbers) > 2 or not all(number.isdigit() for number in numbers):
+        raise ValueError(f"--diff '{target}': expected 'current' or 'name[:fold[:seed]]' with integer fold and seed")
+    fold, seed = [int(number) for number in numbers] + [None] * (2 - len(numbers))
+    return name, fold, seed
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     Returns:
@@ -178,11 +207,12 @@ def build_parser() -> argparse.ArgumentParser:
         epilog=(
             "examples:\n"
             "  bbtt-checkpoint-info --ls                         # the trainings that can be named with -c_src\n"
-            "  bbtt-checkpoint-info -c_src my_run --fold 0\n"
-            "  bbtt-checkpoint-info -c_src my_run --fold 0,1 --optimizer\n"
-            "  bbtt-checkpoint-info -c_src my_run --fold 0 --diff current\n"
-            "  bbtt-checkpoint-info -c_src my_run --fold 0 --diff other_run:1\n"
-            "  bbtt-checkpoint-info -c_src /abs/dir/my_run_fold0.pt"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0 --seed 100\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0,1 --seed 100 --optimizer\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0 --seed 100 --diff current\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0 --seed 100 --diff other_run:1      # fold 1, seed 100 of other_run\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0 --seed 100 --diff my_run:0:101     # another seed of the same fold\n"
+            "  bbtt-checkpoint-info -c_src /abs/dir/my_run_fold0_seed100.pt"
         ),
     ).parser
 
@@ -199,9 +229,10 @@ def report(source: CheckpointSource, args: argparse.Namespace) -> None:
         CheckpointNotFoundError: If the checkpoint named by ``--diff`` does not exist.
     """
     path, checkpoint = source.path, load_checkpoint(source.path)
-    # reports a --fold that disagrees with the checkpoint, the summary below shows the checkpoint's fold
+    # reports a --fold or --seed that disagrees with the checkpoint, the summary below shows the checkpoint's own
     fold = checkpoint_fold(checkpoint, source)
-    summary = training_summary(path, checkpoint)
+    seed = checkpoint_seed(checkpoint, source)
+    summary = training_summary(path, checkpoint, fold=fold, seed=seed)
     print(render.block(f"checkpoint {path.name}", [f"{label:<22} {value}" for label, value in summary.items()]))
 
     with pd.option_context("display.max_rows", None, "display.width", None, "display.max_colwidth", None):
@@ -222,9 +253,13 @@ def report(source: CheckpointSource, args: argparse.Namespace) -> None:
 
                 other, other_label = dataclasses.asdict(FullConfig()), "current config"
             else:
-                # "name[:fold]", without a fold the one of the reported checkpoint; only its config is read
-                other_name, _, other_fold = args.diff.partition(":")
-                (other_source,) = resolve_checkpoints(other_name, [int(other_fold) if other_fold else fold])
+                # "name[:fold[:seed]]", without fold or seed the one of the reported checkpoint; only its config is read
+                other_name, other_fold, other_seed = parse_diff_target(args.diff)
+                (other_source,) = resolve_checkpoints(
+                    other_name,
+                    [fold if other_fold is None else other_fold],
+                    [seed if other_seed is None else other_seed],
+                )
                 other, other_label = load_checkpoint(other_source.path)["full_config"], str(other_source.path)
             diff = config_diff(checkpoint["full_config"], other).rename(columns={"left": path.name, "right": other_label})
             print()
@@ -253,9 +288,15 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.path is None:
         parser.error("--checkpoint_src/-c_src is required (or --ls to list the trainings)")
-    # the checkpoint is named like for export/evaluate: a training name with one file per fold, or a file
+    # a malformed --diff is an argument error, found before a checkpoint is loaded
+    if args.diff is not None and args.diff != "current":
+        try:
+            parse_diff_target(args.diff)
+        except ValueError as error:
+            parser.error(str(error))
+    # the checkpoint is named like for export/evaluate: a training name with one file per fold and seed, or a file
     try:
-        for index, source in enumerate(resolve_checkpoints(args.path, args.fold)):
+        for index, source in enumerate(resolve_checkpoints(args.path, args.fold, args.seed)):
             if index:
                 print()
             report(source, args)

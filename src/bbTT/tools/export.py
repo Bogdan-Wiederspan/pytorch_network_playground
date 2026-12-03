@@ -46,14 +46,14 @@ def build_parser() -> argparse.ArgumentParser:
         "load_checkpoint", "head", "add_activation",
         prog="bbtt-export",
         description=(
-            "Export a trained checkpoint to torch-export (.pt2) with a dynamic batch dimension, one file per fold.\n\n"
+            "Export a trained checkpoint to torch-export (.pt2) with a dynamic batch dimension, one file per fold and seed.\n\n"
             "With EXPORT_PYTHON set in config.sh the export runs under that interpreter (after sourcing EXPORT_SETUP if set), so the graph is written by the torch version of the framework that will load it."
         ),
         epilog=(
-            "the export is named like its checkpoint: ${MODELS_DIR}/<name>_fold<k>.pt2\n"
+            "the export is named like its checkpoint: ${MODELS_DIR}/<name>_fold<k>_seed<s>.pt2\n"
             "examples:\n"
-            "  bbtt-export -c_src my_first_run --fold 0,1      # training name, one export per fold\n"
-            "  bbtt-export -c_src my_first_run_fold0.pt        # one checkpoint file"
+            "  bbtt-export -c_src my_first_run --fold 0,1 --seed 100     # training name, one export per fold and seed\n"
+            "  bbtt-export -c_src my_first_run_fold0_seed100.pt          # one checkpoint file"
         ),
     ).parser
 

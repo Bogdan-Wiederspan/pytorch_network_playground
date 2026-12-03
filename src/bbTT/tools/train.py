@@ -11,14 +11,16 @@ def build_parser() -> argparse.ArgumentParser:
         argparse.ArgumentParser: The tool's parser; ``bbTT.train.train.main`` parses with it.
     """
     return ParserBuilder(
-        "tensorboard_name", "checkpoint_naming", "cache", "resume", "fold", "list_overrides", "override",
+        "tensorboard_name", "checkpoint_naming", "cache", "resume", "member", "list_overrides", "override",
         prog="bbtt-train",
         description="Train the DNN with the configuration in bbTT/configs, optionally resuming a checkpoint with overrides.",
         epilog=(
             "examples:\n"
-            "  bbtt-train -tn my_first_run -sn my_first_run -rc\n"
-            "  bbtt-train -tn my_first_run -r my_first_run --fold 0 -o training_config.max_train_iteration -cs longer\n"
-            "  bbtt-train -tn my_first_run -r my_first_run_fold0.pt   # the same checkpoint, given as file\n"
+            "  bbtt-train -tn my_first_run -sn my_first_run -rc                        # fold 0, seed 100\n"
+            "  bbtt-train -tn my_first_run -sn my_first_run --fold 2 --seed 3          # one member, e.g. one batch job\n"
+            "  bbtt-train -tn my_first_run -sn my_first_run --fold 0,1 --seed 0,1,2    # 6 members, one after another\n"
+            "  bbtt-train -tn my_first_run -r my_first_run --fold 0 --seed 100 -o training_config.max_train_iteration -cs longer\n"
+            "  bbtt-train -tn my_first_run -r my_first_run_fold0_seed100.pt   # the same checkpoint, given as file\n"
             "  bbtt-train -tn scan_lr3e-3 -sn scan_lr3e-3 -o optimizer_config.lr=3e-3 scheduler_config.half_cosine.T_max=19900\n"
             "to see all overrides add --list-overrides"
         ),
@@ -38,11 +40,12 @@ def main(argv: list[str] | None = None) -> int:
     # parse first: the help and argument errors must not wait for the torch import
     parser = build_parser()
     args = ParserBuilder.parse(parser, argv)
-    # --fold only says which fold of a training name is resumed
-    if args.fold is not None and args.resume is None:
-        parser.error("--fold only works with --resume: a fresh training trains the folds of its config")
-    if args.fold is not None and len(args.fold) != 1:
-        parser.error("--resume continues exactly one fold, give a single --fold")
+    # a fresh training trains every pair of --fold and --seed, a resume continues exactly one of them
+    if args.resume is not None:
+        if args.fold is not None and len(args.fold) != 1:
+            parser.error("--resume continues exactly one fold, give a single --fold")
+        if args.seed is not None and len(args.seed) != 1:
+            parser.error("--resume continues exactly one seed, give a single --seed")
 
     from bbTT.checkpoint.paths import CheckpointNotFoundError
     from bbTT.train.train import run  # local import: torch, only needed to run

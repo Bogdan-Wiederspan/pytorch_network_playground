@@ -10,7 +10,7 @@ class CheckpointRecord:
     One checkpoint that was written to disk.
 
     Args:
-        name (str): File stem of the checkpoint, e.g. ``my_run_fold0``, see ``CheckPoint.save_path``.
+        name (str): File stem of the checkpoint, e.g. ``my_run_fold0_seed100``, see ``CheckPoint.save_path``.
         iteration (int): Training iteration at which the checkpoint was written.
         loss (float): Validation loss that triggered the checkpoint.
     """
@@ -41,7 +41,7 @@ class CheckpointHistory:
         Append the checkpoint that was just written.
 
         Args:
-            name (str): File stem of the checkpoint, e.g. ``my_run_fold0``, see ``CheckPoint.save_path``.
+            name (str): File stem of the checkpoint, e.g. ``my_run_fold0_seed100``, see ``CheckPoint.save_path``.
             iteration (int): Training iteration at which the checkpoint was written.
             loss (float): Validation loss that triggered the checkpoint.
         """

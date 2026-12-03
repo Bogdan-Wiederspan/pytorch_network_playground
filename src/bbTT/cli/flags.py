@@ -59,9 +59,9 @@ def checkpoint_src(target: Target) -> None:
         type=pathlib.Path,
         default=None,  # required for export, evaluate and checkpoint-info, checked by the tools after parsing
         help=(
-            "Checkpoint(s) to load. A training name (--save_model_name) stands for ${MODELS_DIR}/<name>_fold<k>.pt, "
-            "one file per fold of --fold. A value ending in .pt is one checkpoint file, relative to ${MODELS_DIR} "
-            "or absolute."
+            "Checkpoint(s) to load. A training name (--save_model_name) stands for "
+            "${MODELS_DIR}/<name>_fold<k>_seed<s>.pt, one file per pair of --fold and --seed. A value ending in "
+            ".pt is one checkpoint file, relative to ${MODELS_DIR} or absolute."
         ),
     )
 
@@ -95,7 +95,10 @@ def diff(target: Target) -> None:
         "--diff",
         metavar="OTHER",
         default=None,
-        help="Config fields that differ from OTHER: 'current' (FullConfig of the code) or another checkpoint 'name[:fold]'.",
+        help=(
+            "Config fields that differ from OTHER: 'current' (FullConfig of the code) or another checkpoint "
+            "'name[:fold[:seed]]', fold and seed default to the ones of the reported checkpoint."
+        ),
     )
 
 
@@ -145,8 +148,9 @@ def fold(target: Target) -> None:
         default=None,
         type=types.comma_separated(int),
         help=(
-            "Comma separated list of folds of a training name, e.g. '0' or '0,1,2'. Each fold loads its own "
-            "checkpoint. A checkpoint file brings its own fold, a differing --fold is reported and ignored. (default: 0)"
+            "Comma separated list of folds, e.g. '0' or '0,1,2'. A fresh training trains them one after another, "
+            "with every seed of --seed. For a training name each fold loads its own checkpoint. A checkpoint file "
+            "brings its own fold, a differing --fold is reported and ignored. (default: 0)"
         ),
     )
 
@@ -297,9 +301,9 @@ def resume(target: Target) -> None:
         "-r",
         default=None,
         help=(
-            "Continue a training from this checkpoint: a training name plus --fold, or a file ending in .pt "
-            "(relative to MODELS_DIR or absolute), like -c_src. Only the fold of the "
-            "checkpoint is trained. The checkpoint config is used; see --override. (default: fresh training)"
+            "Continue a training from this checkpoint: a training name plus --fold and --seed, or a file ending "
+            "in .pt (relative to MODELS_DIR or absolute), like -c_src. Only the fold and seed of the "
+            "checkpoint are trained. The checkpoint config is used; see --override. (default: fresh training)"
         ),
     )
 
@@ -336,7 +340,7 @@ def save_model_name(target: Target) -> None:
         "-sn",
         default=None,
         help=(
-            "Name the checkpoints are written under: ${MODELS_DIR}/<name>_fold<k>.pt. Required for a fresh "
+            "Name the checkpoints are written under: ${MODELS_DIR}/<name>_fold<k>_seed<s>.pt. Required for a fresh "
             "training. On a resume it defaults to '<resumed checkpoint name>-resume-<tag>'. In a scan it is the "
             "base name, every point gets '<name>-<tag>'. Dots are written as 'p' ('wd0.1' -> 'wd0p1'). (default: None)"
         ),
@@ -350,6 +354,21 @@ def scan(target: Target) -> None:
         default=[],
         metavar="PATH=V1,V2,...",
         help="Values of one path, repeat for more paths; the points are the cartesian product. Commas inside brackets belong to the value: 'a.b=(1,2),(3,4)'.",
+    )
+
+
+def seed(target: Target) -> None:
+    target.add_argument(
+        "--seed",
+        # None = not given: a fresh training then uses its default seed, a training name has no default
+        default=None,
+        type=types.comma_separated(types.non_negative_int),
+        help=(
+            "Comma separated list of seeds, e.g. '100' or '0,1,2,3,4'. A fresh training trains them one after "
+            "another, for every fold of --fold (default: 100). A training name needs the seed(s) to load, each "
+            "pair of fold and seed has its own checkpoint. A checkpoint file brings its own seed, a differing "
+            "--seed is reported and ignored."
+        ),
     )
 
 

@@ -7,7 +7,7 @@ import pathlib
 
 import pandas as pd
 
-from bbTT.checkpoint.paths import CHECKPOINT_SUFFIX, EXPORT_SUFFIX, split_checkpoint_name
+from bbTT.checkpoint.paths import CHECKPOINT_SUFFIX, EXPORT_SUFFIX, CheckpointSource, checkpoint_seed, split_checkpoint_name
 from bbTT.cli import ParserBuilder
 from bbTT.tools import pruning, render, storage
 from bbTT.tools.checkpoint_info import flatten, load_checkpoint, stringify_keys
@@ -27,23 +27,35 @@ def model_files(models_dir: pathlib.Path) -> dict[str, list[pathlib.Path]]:
     for path in sorted(models_dir.iterdir()):
         if path.suffix not in (CHECKPOINT_SUFFIX, EXPORT_SUFFIX) or not path.is_file():
             continue
-        # checkpoints and exports share the naming scheme <name>_fold<k>
-        name, _ = split_checkpoint_name(path)
+        # checkpoints and exports share the naming scheme <name>_fold<k>_seed<s>
+        name, _, _ = split_checkpoint_name(path)
         files.setdefault(name, []).append(path)
     return files
 
 
-def folds_of(paths: list[pathlib.Path], suffix: str) -> str:
+def members_of(paths: list[pathlib.Path], suffix: str) -> str:
     """
     Args:
         paths (list[pathlib.Path]): Files of one training.
         suffix (str): ``.pt`` for checkpoints, ``.pt2`` for exports.
 
     Returns:
-        str: Folds that have a file with this suffix, see ``render.fold_list``.
+        str: Folds that have a file with this suffix, each with its seeds in brackets: ``0(100,101) 1(100)``.
+        A fold without brackets is a file written before the seed was part of the name. ``-`` for none.
     """
-    folds = (split_checkpoint_name(path)[1] for path in paths if path.suffix == suffix)
-    return render.fold_list(str(fold) for fold in folds if fold is not None)
+    seeds_by_fold: dict[int, list[int]] = {}
+    for path in paths:
+        _, fold, seed = split_checkpoint_name(path)
+        if path.suffix != suffix or fold is None:
+            continue
+        seeds = seeds_by_fold.setdefault(fold, [])
+        if seed is not None:
+            seeds.append(seed)
+    labels = [
+        f"{fold}({','.join(map(str, sorted(seeds)))})" if seeds else str(fold)
+        for fold, seeds in sorted(seeds_by_fold.items())
+    ]
+    return " ".join(labels) or "-"
 
 
 def describe(paths: list[pathlib.Path]) -> dict[str, object]:
@@ -52,14 +64,14 @@ def describe(paths: list[pathlib.Path]) -> dict[str, object]:
         paths (list[pathlib.Path]): Files of one training.
 
     Returns:
-        dict[str, object]: ``checkpoints`` and ``exports`` (fold lists), ``age_days``, ``bytes``, ``size``, ``modified``
+        dict[str, object]: ``checkpoints`` and ``exports`` (folds with their seeds), ``age_days``, ``bytes``, ``size``, ``modified``
         (of the newest file).
     """
     size = sum(path.stat().st_size for path in paths)
     newest = max(paths, key=lambda path: path.stat().st_mtime)
     return {
-        "checkpoints": folds_of(paths, ".pt"),
-        "exports": folds_of(paths, ".pt2"),
+        "checkpoints": members_of(paths, ".pt"),
+        "exports": members_of(paths, ".pt2"),
         "age_days": storage.age_days(newest),
         "bytes": size,
         "size": storage.human_size(size),
@@ -112,10 +124,10 @@ def results_table(models_dir: pathlib.Path, pattern: str) -> pd.DataFrame:
         pattern (str): Glob pattern on the training name, e.g. ``lrscan-*``; a bare name matches exactly.
 
     Returns:
-        pd.DataFrame: Index (name, fold); columns ``iteration``, ``best_loss``, then one per differing config field.
+        pd.DataFrame: Index (name, fold, seed); columns ``iteration``, ``best_loss``, then one per differing config field.
     """
-    rows: dict[tuple[str, int], dict[str, object]] = {}
-    configs: dict[tuple[str, int], dict[str, object]] = {}
+    rows: dict[tuple[str, int, int], dict[str, object]] = {}
+    configs: dict[tuple[str, int, int], dict[str, object]] = {}
     for name, paths in model_files(models_dir).items():
         if not fnmatch.fnmatchcase(name, pattern):
             continue
@@ -123,13 +135,15 @@ def results_table(models_dir: pathlib.Path, pattern: str) -> pd.DataFrame:
             if path.suffix != CHECKPOINT_SUFFIX:
                 continue
             checkpoint = load_checkpoint(path)
-            _, fold = split_checkpoint_name(path)
-            key = (name, checkpoint.get("fold", fold))
+            _, fold, _ = split_checkpoint_name(path)
+            # the checkpoint knows its seed, also one written before the seed was part of the name
+            seed = checkpoint_seed(checkpoint, CheckpointSource(path=path, name=name, requested_folds=None, requested_seeds=None))
+            key = (name, checkpoint.get("fold", fold), seed)
             state = checkpoint.get("checkpoint_state_dict", {})
             rows[key] = {"iteration": checkpoint["iteration"], "best_loss": state.get("best_loss", checkpoint["loss"])}
             configs[key] = flatten(stringify_keys(checkpoint["full_config"]))
     if not rows:
-        return pd.DataFrame(columns=["iteration", "best_loss"], index=pd.MultiIndex.from_tuples([], names=["name", "fold"]))
+        return pd.DataFrame(columns=["iteration", "best_loss"], index=pd.MultiIndex.from_tuples([], names=["name", "fold", "seed"]))
 
     # a field belongs to the table when at least two checkpoints disagree on it
     fields = sorted({field for config in configs.values() for field in config})
@@ -137,7 +151,7 @@ def results_table(models_dir: pathlib.Path, pattern: str) -> pd.DataFrame:
     for key, config in configs.items():
         rows[key].update({field: config.get(field, "-") for field in differing})
     frame = pd.DataFrame.from_dict(rows, orient="index")
-    frame.index = pd.MultiIndex.from_tuples(list(rows), names=["name", "fold"])
+    frame.index = pd.MultiIndex.from_tuples(list(rows), names=["name", "fold", "seed"])
     return frame.sort_values("best_loss")
 
 
@@ -152,10 +166,10 @@ def build_parser() -> argparse.ArgumentParser:
         # the first line is what bbtt-help lists, keep it short
         description=(
             "List and prune the trainings in $MODELS_DIR, checkpoints and exports grouped by training name.\n\n"
-            "Checkpoints are <name>_fold<k>.pt, exports <name>_fold<k>.pt2. A quick overview (--ls), the prune view\n"
+            "Checkpoints are <name>_fold<k>_seed<s>.pt, exports <name>_fold<k>_seed<s>.pt2. A quick overview (--ls), the prune view\n"
             "(--prune), or the results of a scan (--results PATTERN): best loss per checkpoint next to the config fields\n"
             "that differ. A training is a candidate only when named with --names or older than --older-than; protected\n"
-            "ones never. Deletion removes all folds and exports of the name."
+            "ones never. Deletion removes all folds, seeds and exports of the name."
         ),
         epilog=(
             "examples:\n"

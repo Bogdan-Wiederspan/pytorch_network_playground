@@ -14,9 +14,9 @@ class TrainingConfig:
     model_choice: MODEL_CHOICE = "lbn_dense"
     max_train_iteration: int = 20_000  # max number of batches
     label_smoothing: float = 0.0
-    train_folds: tuple[int, ...] = (0,)  # which training folds to use
+    # which folds and seeds are trained is not part of the config: a (fold, seed) pair names one member of a
+    # training and is given on the command line (--fold, --seed), see train.train
     k_fold: int = 5
-    seed: int = 100  # set torch and numpy seed for reproducibility
     train_ratio: float = 0.75  # split ratio for k-fold data into train and validation
     randomize: bool = True  # randomize the data before splitting into train and validation - this option is important for evaluation, otherwise training and validation data are not independent. # noqa
     training_batch_size: int = int(4096 / 2) # -1 = full set

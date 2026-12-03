@@ -5,7 +5,7 @@ from typing import Any
 
 import torch
 
-from bbTT.checkpoint.paths import CheckpointSource, checkpoint_fold
+from bbTT.checkpoint.paths import CheckpointSource, checkpoint_fold, checkpoint_seed
 from bbTT.configs.full_config import FullConfig
 from bbTT.evaluation.rebuild_dataclasses import from_dict
 from bbTT.models.register import MODEL_REGISTRY
@@ -33,7 +33,7 @@ def load_checkpoint(path: pathlib.Path) -> dict[str, Any]:
     return torch.load(path, map_location=CPU_DEVICE, weights_only=True)
 
 
-def rebuild_checkpoint_information(source: CheckpointSource) -> tuple[torch.nn.Module, FullConfig, int]:
+def rebuild_checkpoint_information(source: CheckpointSource) -> tuple[torch.nn.Module, FullConfig, int, int]:
     """
     Load a checkpoint and rebuild model and full config from it.
 
@@ -41,15 +41,17 @@ def rebuild_checkpoint_information(source: CheckpointSource) -> tuple[torch.nn.M
         source (CheckpointSource): Checkpoint file as resolved by ``paths.resolve_checkpoints``.
 
     Returns:
-        tuple[torch.nn.Module, FullConfig, int]: Model in eval mode with the checkpoint weights, the reconstructed
-        config, and the fold the checkpoint was trained on (see ``paths.checkpoint_fold``).
+        tuple[torch.nn.Module, FullConfig, int, int]: Model in eval mode with the checkpoint weights, the
+        reconstructed config, and fold and seed the checkpoint was trained with (see ``paths.checkpoint_fold``
+        and ``paths.checkpoint_seed``).
     """
     checkpoint_inst = load_checkpoint(source.path)
     fold = checkpoint_fold(checkpoint_inst, source)
+    seed = checkpoint_seed(checkpoint_inst, source)
 
     reconstructed_full_config = from_dict(FullConfig, checkpoint_inst["full_config"])
     model_inst = rebuild_model_from_checkpoint(checkpoint_inst, cfg_dataclass=reconstructed_full_config)
-    return model_inst, reconstructed_full_config, fold
+    return model_inst, reconstructed_full_config, fold, seed
 
 
 def rebuild_model_from_checkpoint(checkpoint: dict[str, Any], cfg_dataclass: FullConfig) -> torch.nn.Module:

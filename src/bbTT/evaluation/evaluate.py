@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 from bbTT.checkpoint.loading import rebuild_checkpoint_information
-from bbTT.checkpoint.paths import resolve_checkpoints
+from bbTT.checkpoint.paths import member_name, resolve_checkpoints
 
 # personal imports
 from bbTT.data_handling import io
@@ -52,6 +52,7 @@ def evaluate_model_on_fold(
     model_inst: torch.nn.Module,
     full_config: Literal["DataClass"],
     folds: Iterable[int],
+    seed: int,
     evaluate_on: str,
     head: HEAD_CHOICE = "probabilities",
     last_activation_fn: Literal["sigmoid", "softmax", "identity"] = "identity",
@@ -66,6 +67,7 @@ def evaluate_model_on_fold(
         model_inst (torch.nn.Module): Loaded model instance, that is used to evaluate the data.
         full_config (Literal[&quot;DataClass&quot;]): Dataclass containing all other configs, is also located in the checkpoint and describes the network when it was trained.
         folds (Iterable[int]): Iterable of folds to evaluate on. Careful: Network should match the fold it was trained on, no check is performed.
+        seed (int): Seed the network was trained with. It shuffled the events before the training/validation split, so it is needed to get the same split again.
         evaluate_on (Iterable[str]): Iterable containing: "test", "training" or "validation", defines which indices are used of the input data used for training.
         head (HEAD_CHOICE, optional): Head of the model that is evaluated, see BaseModel.HEADS. Defaults to "probabilities".
         last_activation_fn (Literal["sigmoid", "softmax", "identity"], optional): Extra activation on top of the
@@ -107,7 +109,7 @@ def evaluate_model_on_fold(
                 events=events,
                 c_fold=fold,
                 k_fold=full_config.training_config.k_fold,
-                seed=full_config.training_config.seed,
+                seed=seed,
                 training_percentage=full_config.training_config.train_ratio,
                 randomize=full_config.training_config.randomize
             )
@@ -167,8 +169,8 @@ def run(args: argparse.Namespace) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    # one checkpoint file per fold of a training name, or the one given file
-    sources = resolve_checkpoints(args.path, args.fold)
+    # one checkpoint file per pair of fold and seed of a training name, or the one given file
+    sources = resolve_checkpoints(args.path, args.fold, args.seed)
 
     # created before anything is loaded: a bad destination must not cost the whole evaluation
     save_dir = args.save_dst
@@ -180,16 +182,16 @@ def run(args: argparse.Namespace) -> int:
     DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     logger_inst.info(f"DEVICE: {DEVICE}")
 
-    # the data is loaded once, with the config of the first checkpoint; the folds of one training share it
+    # the data is loaded once, with the config of the first checkpoint; the members of one training share it
     events = None
     loaded_data_hash = None
     for source in sources:
-        # every fold is evaluated by its own checkpoint, the fold is the one the checkpoint was trained on
-        model_inst, full_config, fold = rebuild_checkpoint_information(source)
+        # every member is evaluated by its own checkpoint, fold and seed are the ones the checkpoint was trained with
+        model_inst, full_config, fold, seed = rebuild_checkpoint_information(source)
         # is part of the name so everybody nows which data was used to train the network
         used_data_hash = full_config.dataset_config.content_hash()
-        torch.manual_seed(full_config.training_config.seed)
-        np.random.seed(full_config.training_config.seed)
+        torch.manual_seed(seed)
+        np.random.seed(seed)
 
         if events is None:
             events = io.get_data(full_config.dataset_config, rebuild_cache=False, save_cache=False)
@@ -200,8 +202,8 @@ def run(args: argparse.Namespace) -> int:
                 f"{loaded_data_hash}; evaluate checkpoints of different data in separate calls"
             )
 
-        # same name for a training name and for its file: <name>_fold<k>
-        model_name = f"{source.name}_fold{fold}"
+        # same name for a training name and for its file: <name>_fold<k>_seed<s>
+        model_name = member_name(source.name, fold, seed)
         # evaluate data on each part separate and then flush scores
         for evaluate_on in args.evaluate_on:
             # the name says: on which data, which model, evaluated on which split; -s_dst only chooses the directory
@@ -211,6 +213,7 @@ def run(args: argparse.Namespace) -> int:
                 model_inst=model_inst,
                 full_config=full_config,
                 folds=[fold],
+                seed=seed,
                 head=args.head,
                 evaluate_on=evaluate_on,
                 last_activation_fn=args.add_activation,
@@ -219,7 +222,7 @@ def run(args: argparse.Namespace) -> int:
             )
 
             torch.save(evaluated_data, path)
-            logger_inst.info(f"Saved {evaluate_on} scores of fold {fold} to {path}")
+            logger_inst.info(f"Saved {evaluate_on} scores of fold {fold}, seed {seed} to {path}")
     return 0
 
 

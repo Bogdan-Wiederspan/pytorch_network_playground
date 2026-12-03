@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 from typing import TYPE_CHECKING, Any, Iterator
 
 import torch
@@ -109,7 +110,8 @@ class FeatureStatisticCache(BaseCacher):
             "fingerprint": self.fingerprint,
         }
 
-        tmp_path = self.path.with_suffix(".json.tmp")
+        # unique per process: members of one training run side by side and may write the same statistics file
+        tmp_path = self.path.with_suffix(f".json.{os.getpid()}.tmp")
         tmp_path.write_text(json.dumps(content, indent=2))
         tmp_path.replace(self.path)
         logger_inst.info(f"Saved normalization statistics to {self.path}")

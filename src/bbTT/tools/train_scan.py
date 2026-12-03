@@ -338,7 +338,7 @@ def build_parser() -> argparse.ArgumentParser:
             "  with --print-commands run that first command before the others.\n"
             "examples:\n"
             "  bbtt-train-scan -sn lrscan --scan optimizer_config.lr=1e-3,3e-3 --dry-run\n"
-            "  bbtt-train-scan -sn lrscan --point optimizer_config.lr=1e-3 scheduler_config.half_cosine.T_max=5000 -o training_config.seed=1\n"
+            "  bbtt-train-scan -sn lrscan --point optimizer_config.lr=1e-3 scheduler_config.half_cosine.T_max=5000 -o training_config.label_smoothing=0.1\n"
             "  bbtt-train-scan -sn lrscan --file scan.json --print-commands"
         ),
     ).parser

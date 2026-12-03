@@ -10,7 +10,7 @@ import typing
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
-from bbTT.checkpoint.paths import checkpoint_fold, resolve_checkpoints
+from bbTT.checkpoint.paths import checkpoint_fold, checkpoint_seed, resolve_checkpoints
 from bbTT.monitoring.logger.logger import get_logger
 
 if TYPE_CHECKING:
@@ -53,15 +53,17 @@ class ResumeState:
         checkpoint (dict[str, Any]): Loaded checkpoint, see CheckPoint._snapshot for its keys.
         full_config (FullConfig): Checkpoint config with the requested overrides applied.
         fold (int): Fold the checkpoint was trained on, the only fold the resume trains.
+        seed (int): Seed the checkpoint was trained with, the only seed the resume trains.
         start_iteration (int): First iteration of the resumed loop.
         tag (str): Short hash of the overrides, suffix for checkpoint and tensorboard names of the resume.
         keep_checkpoint_criteria (bool): Whether best loss and counters of the checkpoint still apply.
-        checkpoint_base_name (str): Name the resumed checkpoint was written under, without the "_fold<k>" suffix.
+        checkpoint_base_name (str): Name the resumed checkpoint was written under, without the "_fold<k>_seed<s>" suffix.
     """
 
     checkpoint: dict[str, Any]
     full_config: FullConfig
     fold: int
+    seed: int
     start_iteration: int
     tag: str
     keep_checkpoint_criteria: bool
@@ -444,6 +446,7 @@ def load_resume_state(
     current_config: FullConfig,
     overrides: Sequence[Override] = (),
     fold: int | None = None,
+    seed: int | None = None,
 ) -> ResumeState:
     """
     Load a checkpoint and prepare the config of the resumed training.
@@ -458,16 +461,18 @@ def load_resume_state(
         overrides (Sequence[Override]): Parsed --override arguments, see merge_config.
         fold (int | None): Fold of the training name to resume, None for the default fold. For a checkpoint
             file the fold is read from the checkpoint.
+        seed (int | None): Seed of the training name to resume, required for a training name. For a checkpoint
+            file the seed is read from the checkpoint.
 
     Returns:
-        ResumeState: Checkpoint, merged config, fold, start iteration and naming tag.
+        ResumeState: Checkpoint, merged config, fold, seed, start iteration and naming tag.
     """
     from bbTT.checkpoint.loading import load_checkpoint
     from bbTT.configs.full_config import FullConfig
     from bbTT.evaluation.rebuild_dataclasses import from_dict
 
-    # a resume continues exactly one fold, so the value resolves to exactly one file
-    (source,) = resolve_checkpoints(checkpoint_name, None if fold is None else [fold])
+    # a resume continues exactly one member, so the value resolves to exactly one file
+    (source,) = resolve_checkpoints(checkpoint_name, None if fold is None else [fold], None if seed is None else [seed])
     checkpoint = load_checkpoint(source.path)
     base_config = from_dict(FullConfig, checkpoint["full_config"])
 
@@ -479,12 +484,14 @@ def load_resume_state(
         logger_inst.i_info("Resume with changed loss: checkpoint criteria (best loss, patience) start fresh")
 
     fold = checkpoint_fold(checkpoint, source)
-    logger_inst.i_info(f"Resume from {source.path.name}: fold {fold}, iteration {checkpoint['iteration']}")
+    seed = checkpoint_seed(checkpoint, source)
+    logger_inst.i_info(f"Resume from {source.path.name}: fold {fold}, seed {seed}, iteration {checkpoint['iteration']}")
 
     return ResumeState(
         checkpoint=checkpoint,
         full_config=merged,
         fold=fold,
+        seed=seed,
         start_iteration=int(checkpoint["iteration"]) + 1,
         tag=tag,
         keep_checkpoint_criteria=keep_criteria,

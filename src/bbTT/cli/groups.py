@@ -30,10 +30,16 @@ def _selection(parser: argparse.ArgumentParser, *members: Flag, required: bool) 
 
 # --- dependent flags --------------------------------------------------------------------------------------
 
-def load_checkpoint(parser: argparse.ArgumentParser) -> None:
-    """``-c_src`` and ``--fold``: a fold names one file of the checkpoint."""
-    flags.checkpoint_src(parser)
+def member(parser: argparse.ArgumentParser) -> None:
+    """``--fold`` and ``--seed``: a pair of fold and seed is one member of a training."""
     flags.fold(parser)
+    flags.seed(parser)
+
+
+def load_checkpoint(parser: argparse.ArgumentParser) -> None:
+    """``-c_src``, ``--fold`` and ``--seed``: a pair of fold and seed names one file of a training."""
+    flags.checkpoint_src(parser)
+    member(parser)
 
 
 def checkpoint_naming(parser: argparse.ArgumentParser) -> None:
