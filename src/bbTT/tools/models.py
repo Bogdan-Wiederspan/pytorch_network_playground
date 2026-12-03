@@ -14,6 +14,11 @@ from bbTT.tools.checkpoint_info import flatten, load_checkpoint, stringify_keys
 
 KIND = "model"
 
+# column titles carry their "unit" in square brackets, like an axis label: the cells read as fold(seeds),
+# e.g. "0(1,2) 1(1,2)" are the folds 0 and 1 with the seeds 1 and 2 each, see members_of
+CHECKPOINTS_COLUMN = "checkpoints [fold(seeds)]"
+EXPORTS_COLUMN = "exports [fold(seeds)]"
+
 
 def model_files(models_dir: pathlib.Path) -> dict[str, list[pathlib.Path]]:
     """
@@ -70,14 +75,14 @@ def describe(paths: list[pathlib.Path]) -> dict[str, object]:
         paths (list[pathlib.Path]): Files of one training.
 
     Returns:
-        dict[str, object]: ``checkpoints`` and ``exports`` (folds with their seeds), ``age_days``, ``bytes``, ``size``, ``modified``
+        dict[str, object]: ``CHECKPOINTS_COLUMN`` and ``EXPORTS_COLUMN`` (folds with their seeds), ``age_days``, ``bytes``, ``size``, ``modified``
         (of the newest file).
     """
     size = sum(path.stat().st_size for path in paths)
     newest = max(paths, key=lambda path: path.stat().st_mtime)
     return {
-        "checkpoints": members_of(paths, ".pt"),
-        "exports": members_of(paths, ".pt2"),
+        CHECKPOINTS_COLUMN: members_of(paths, ".pt"),
+        EXPORTS_COLUMN: members_of(paths, ".pt2"),
         "age_days": storage.age_days(newest),
         "bytes": size,
         "size": storage.human_size(size),
@@ -91,10 +96,10 @@ def overview(models_dir: pathlib.Path) -> pd.DataFrame:
         models_dir (pathlib.Path): ``$MODELS_DIR``.
 
     Returns:
-        pd.DataFrame: Index training name; columns ``checkpoints``, ``exports``, ``size``, ``modified``; newest first.
+        pd.DataFrame: Index training name; columns ``CHECKPOINTS_COLUMN``, ``EXPORTS_COLUMN``, ``size``, ``modified``; newest first.
     """
     rows = {name: describe(paths) for name, paths in model_files(models_dir).items()}
-    columns = ["checkpoints", "exports", "size", "modified"]
+    columns = [CHECKPOINTS_COLUMN, EXPORTS_COLUMN, "size", "modified"]
     return pd.DataFrame.from_dict(rows, orient="index", columns=columns).rename_axis("name").sort_values("modified", ascending=False)
 
 
@@ -109,14 +114,14 @@ def prune_table(models_dir: pathlib.Path, protected: dict[str, dict[str, str]], 
         older_than (int | None): Minimum age of the newest file in days; None for any.
 
     Returns:
-        pd.DataFrame: Index name; columns ``status``, ``checkpoints``, ``exports``, ``age_days``, ``bytes``, ``size``, ``modified``, ``note``.
+        pd.DataFrame: Index name; columns ``status``, ``CHECKPOINTS_COLUMN``, ``EXPORTS_COLUMN``, ``age_days``, ``bytes``, ``size``, ``modified``, ``note``.
     """
     rows = {}
     for name, paths in model_files(models_dir).items():
         info = describe(paths)
         state, note = pruning.status(name, info["age_days"], protected, names, older_than, listed_flag="--names")
         rows[name] = {"status": state, **info, "note": note}
-    columns = ["status", "checkpoints", "exports", "age_days", "bytes", "size", "modified", "note"]
+    columns = ["status", CHECKPOINTS_COLUMN, EXPORTS_COLUMN, "age_days", "bytes", "size", "modified", "note"]
     return pruning.order(pd.DataFrame.from_dict(rows, orient="index", columns=columns).rename_axis("name"))
 
 
