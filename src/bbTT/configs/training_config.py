@@ -17,6 +17,9 @@ class TrainingConfig:
     # which folds and seeds are trained is not part of the config: a (fold, seed) pair names one member of a
     # training and is given on the command line (--fold, --seed), see train.train
     k_fold: int = 5
+    # shuffles the events of the k-1 folds before they are cut into training and validation. It belongs to the
+    # data split, not to a member: all members (--seed) of a fold train and validate on the same events
+    split_seed: int = 100
     train_ratio: float = 0.75  # split ratio for k-fold data into train and validation
     randomize: bool = True  # randomize the data before splitting into train and validation - this option is important for evaluation, otherwise training and validation data are not independent. # noqa
     training_batch_size: int = int(4096 / 2) # -1 = full set

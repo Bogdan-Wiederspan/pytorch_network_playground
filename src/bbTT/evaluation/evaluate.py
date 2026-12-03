@@ -52,7 +52,6 @@ def evaluate_model_on_fold(
     model_inst: torch.nn.Module,
     full_config: Literal["DataClass"],
     folds: Iterable[int],
-    seed: int,
     evaluate_on: str,
     head: HEAD_CHOICE = "probabilities",
     last_activation_fn: Literal["sigmoid", "softmax", "identity"] = "identity",
@@ -67,7 +66,6 @@ def evaluate_model_on_fold(
         model_inst (torch.nn.Module): Loaded model instance, that is used to evaluate the data.
         full_config (Literal[&quot;DataClass&quot;]): Dataclass containing all other configs, is also located in the checkpoint and describes the network when it was trained.
         folds (Iterable[int]): Iterable of folds to evaluate on. Careful: Network should match the fold it was trained on, no check is performed.
-        seed (int): Seed the network was trained with. It shuffled the events before the training/validation split, so it is needed to get the same split again.
         evaluate_on (Iterable[str]): Iterable containing: "test", "training" or "validation", defines which indices are used of the input data used for training.
         head (HEAD_CHOICE, optional): Head of the model that is evaluated, see BaseModel.HEADS. Defaults to "probabilities".
         last_activation_fn (Literal["sigmoid", "softmax", "identity"], optional): Extra activation on top of the
@@ -109,7 +107,7 @@ def evaluate_model_on_fold(
                 events=events,
                 c_fold=fold,
                 k_fold=full_config.training_config.k_fold,
-                seed=seed,
+                seed=full_config.training_config.split_seed,
                 training_percentage=full_config.training_config.train_ratio,
                 randomize=full_config.training_config.randomize
             )
@@ -213,7 +211,6 @@ def run(args: argparse.Namespace) -> int:
                 model_inst=model_inst,
                 full_config=full_config,
                 folds=[fold],
-                seed=seed,
                 head=args.head,
                 evaluate_on=evaluate_on,
                 last_activation_fn=args.add_activation,

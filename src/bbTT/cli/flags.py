@@ -364,8 +364,9 @@ def seed(target: Target) -> None:
         default=None,
         type=types.comma_separated(types.non_negative_int),
         help=(
-            "Comma separated list of seeds, e.g. '100' or '0,1,2,3,4'. A fresh training trains them one after "
-            "another, for every fold of --fold (default: 100). A training name needs the seed(s) to load, each "
+            "Comma separated list of seeds, e.g. '100' or '0,1,2,3,4'. A seed sets the initial weights and the "
+            "batch order, not the split into training and validation (training_config.split_seed). A fresh "
+            "training trains them one after another, for every fold of --fold (default: 100). A training name needs the seed(s) to load, each "
             "pair of fold and seed has its own checkpoint. A checkpoint file brings its own seed, a differing "
             "--seed is reported and ignored."
         ),

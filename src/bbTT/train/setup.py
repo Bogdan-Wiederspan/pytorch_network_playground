@@ -98,8 +98,8 @@ def prepare_fold_data(
     Args:
         full_config (FullConfig): Complete configuration of the run.
         current_fold (int): Fold whose test part is held out.
-        current_seed (int): Seed of the member. Shuffles the events before the training/validation split and
-            seeds the sample cursors.
+        current_seed (int): Seed of the member, seeds the sample cursors (batch order). The split into training
+            and validation does not depend on it, see ``training_config.split_seed``.
         rebuild_cache (bool): Rebuild the event cache instead of reading it.
         save_cache (bool): Write a rebuilt event cache to disk.
 
@@ -113,7 +113,7 @@ def prepare_fold_data(
         events=events,
         c_fold=current_fold,
         k_fold=full_config.training_config.k_fold,
-        seed=current_seed,
+        seed=full_config.training_config.split_seed,
         training_percentage=full_config.training_config.train_ratio,
         randomize=full_config.training_config.randomize,
     )

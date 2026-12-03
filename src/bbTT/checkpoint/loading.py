@@ -33,6 +33,26 @@ def load_checkpoint(path: pathlib.Path) -> dict[str, Any]:
     return torch.load(path, map_location=CPU_DEVICE, weights_only=True)
 
 
+def rebuild_full_config(checkpoint: dict[str, Any], seed: int) -> FullConfig:
+    """
+    Rebuild the config a checkpoint was trained with. Use this instead of a plain ``from_dict``: it is the one
+    place that knows how the stored config of older checkpoints has to be read.
+
+    Args:
+        checkpoint (dict[str, Any]): Checkpoint dictionary as returned by ``load_checkpoint``.
+        seed (int): Seed the checkpoint was trained with, see ``paths.checkpoint_seed``.
+
+    Returns:
+        FullConfig: The reconstructed config.
+    """
+    full_config = from_dict(FullConfig, checkpoint["full_config"])
+    # legacy: before training_config.split_seed existed, the seed of the training also shuffled the events for
+    # the training/validation split. Such a checkpoint keeps its split, so its seed is its split seed.
+    if "split_seed" not in checkpoint["full_config"]["training_config"]:
+        full_config.training_config.split_seed = seed
+    return full_config
+
+
 def rebuild_checkpoint_information(source: CheckpointSource) -> tuple[torch.nn.Module, FullConfig, int, int]:
     """
     Load a checkpoint and rebuild model and full config from it.
@@ -49,7 +69,7 @@ def rebuild_checkpoint_information(source: CheckpointSource) -> tuple[torch.nn.M
     fold = checkpoint_fold(checkpoint_inst, source)
     seed = checkpoint_seed(checkpoint_inst, source)
 
-    reconstructed_full_config = from_dict(FullConfig, checkpoint_inst["full_config"])
+    reconstructed_full_config = rebuild_full_config(checkpoint_inst, seed=seed)
     model_inst = rebuild_model_from_checkpoint(checkpoint_inst, cfg_dataclass=reconstructed_full_config)
     return model_inst, reconstructed_full_config, fold, seed
 

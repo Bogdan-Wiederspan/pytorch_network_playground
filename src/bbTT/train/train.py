@@ -354,7 +354,7 @@ def train(
                 rebuild_cache=rebuild_cache,
                 save_cache=save_cache,
             )
-            # the standardization follows the training split of this member, so the model config is set per member
+            # the standardization follows the training split of the fold. It is set per member since every member builds its own model config
             full_config.model_building_config.standardization.mean = fold_data.feature_statistic_cache.mean
             full_config.model_building_config.standardization.std = fold_data.feature_statistic_cache.std
 

@@ -467,14 +467,14 @@ def load_resume_state(
     Returns:
         ResumeState: Checkpoint, merged config, fold, seed, start iteration and naming tag.
     """
-    from bbTT.checkpoint.loading import load_checkpoint
-    from bbTT.configs.full_config import FullConfig
-    from bbTT.evaluation.rebuild_dataclasses import from_dict
+    from bbTT.checkpoint.loading import load_checkpoint, rebuild_full_config
 
     # a resume continues exactly one member, so the value resolves to exactly one file
     (source,) = resolve_checkpoints(checkpoint_name, None if fold is None else [fold], None if seed is None else [seed])
     checkpoint = load_checkpoint(source.path)
-    base_config = from_dict(FullConfig, checkpoint["full_config"])
+    fold = checkpoint_fold(checkpoint, source)
+    seed = checkpoint_seed(checkpoint, source)
+    base_config = rebuild_full_config(checkpoint, seed=seed)
 
     merged = merge_config(base=base_config, current=current_config, overrides=overrides)
     tag = override_tag(current_config, overrides)
@@ -483,8 +483,6 @@ def load_resume_state(
     if not keep_criteria:
         logger_inst.i_info("Resume with changed loss: checkpoint criteria (best loss, patience) start fresh")
 
-    fold = checkpoint_fold(checkpoint, source)
-    seed = checkpoint_seed(checkpoint, source)
     logger_inst.i_info(f"Resume from {source.path.name}: fold {fold}, seed {seed}, iteration {checkpoint['iteration']}")
 
     return ResumeState(

@@ -69,7 +69,8 @@ Checkpoints are written to `${MODELS_DIR}/<save_model_name>_fold<k>_seed<s>.pt`,
 cd ${DNN_ROOT}
 bbtt-train -tn my_first_run -sn my_first_run -rc
 ```
-A training consists of members: one member is one pair of fold and seed. `--fold` and `--seed` say which ones are
+A training consists of members: one member is one pair of fold and seed. The seed sets the initial weights and the
+batch order. The split into training and validation is the same for all seeds of a fold (`training_config.split_seed`). `--fold` and `--seed` say which ones are
 trained (default fold 0, seed 100), both accept comma separated lists and every pair is trained, one after another:
 ```bash
 bbtt-train -tn my_first_run -sn my_first_run --fold 2 --seed 3          # one member
