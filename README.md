@@ -191,6 +191,14 @@ The export is written next to the checkpoints as `${MODELS_DIR}/<name>_fold<k>_s
 bbtt-export --checkpoint_src my_first_run --fold 0,1 --seed 100
 bbtt-export --checkpoint_src my_first_run_fold0_seed100.pt
 ```
+With `--ensemble` the seeds of a fold are exported as one model: every member is evaluated and the mean of their
+probabilities is the last step of the exported graph. Inputs and output shape are the ones of a single model.
+The file is named after its members, `${MODELS_DIR}/<name>_fold<k>_seeds<a>-<b>-....pt2`:
+```bash
+bbtt-export --checkpoint_src my_first_run --fold 0,1 --seed 0,1,2 --ensemble  # -> ..._fold0_seeds0-1-2.pt2, ..._fold1_seeds0-1-2.pt2
+```
+The ensemble of fold `k` must only be evaluated on its test fold, the events with `event_id % k_fold == k`:
+all its members were trained and validated on the other events.
 A model's forward always returns logits; the heads it offers (`logits`, `probabilities`, and `binned` for binned
 models, see `BaseModel.HEADS`) are mappings of them. `--head` selects which one the exported graph returns
 (default `probabilities`), `--add_activation` appends an extra activation on top, which only makes sense on the

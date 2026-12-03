@@ -43,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
         argparse.ArgumentParser: The tool's parser; ``bbTT.evaluation.export.pt2.main`` parses with it.
     """
     return ParserBuilder(
-        "load_checkpoint", "head", "add_activation",
+        "load_checkpoint", "ensemble", "head", "add_activation",
         prog="bbtt-export",
         description=(
             "Export a trained checkpoint to torch-export (.pt2) with a dynamic batch dimension, one file per fold and seed.\n\n"
@@ -53,7 +53,10 @@ def build_parser() -> argparse.ArgumentParser:
             "the export is named like its checkpoint: ${MODELS_DIR}/<name>_fold<k>_seed<s>.pt2\n"
             "examples:\n"
             "  bbtt-export -c_src my_first_run --fold 0,1 --seed 100     # training name, one export per fold and seed\n"
-            "  bbtt-export -c_src my_first_run_fold0_seed100.pt          # one checkpoint file"
+            "  bbtt-export -c_src my_first_run_fold0_seed100.pt          # one checkpoint file\n"
+            "with --ensemble one export per fold, the mean of the 'probabilities' over the seeds:\n"
+            "${MODELS_DIR}/<name>_fold<k>_seeds<a>-<b>-....pt2\n"
+            "  bbtt-export -c_src my_first_run --fold 0,1 --seed 0,1,2 --ensemble   # ..._fold0_seeds0-1-2.pt2, ..._fold1_seeds0-1-2.pt2"
         ),
     ).parser
 
@@ -76,6 +79,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ParserBuilder.parse(parser, argv)
     if args.path is None:
         parser.error("--checkpoint_src/-c_src is required")
+    # the members of an ensemble are named explicitly, a single checkpoint file is no ensemble
+    is_checkpoint_file = args.path.name.endswith(".pt")
+    if args.ensemble and (is_checkpoint_file or args.seed is None or len(set(args.seed)) < 2):
+        parser.error("--ensemble needs a training name and at least two different seeds in --seed")
 
     export_python = os.environ.get("EXPORT_PYTHON", "")
     is_other_interpreter = bool(export_python) and pathlib.Path(export_python).resolve() != pathlib.Path(sys.executable).resolve()

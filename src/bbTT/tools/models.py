@@ -41,20 +41,26 @@ def members_of(paths: list[pathlib.Path], suffix: str) -> str:
 
     Returns:
         str: Folds that have a file with this suffix, each with its seeds in brackets: ``0(100,101) 1(100)``.
+        The export of an ensemble is listed after the seeds as ``ens`` plus its members: ``0(100,101,ens100-101)``.
         A fold without brackets is a file written before the seed was part of the name. ``-`` for none.
     """
     seeds_by_fold: dict[int, list[int]] = {}
+    ensembles_by_fold: dict[int, list[tuple[int, ...]]] = {}
     for path in paths:
         _, fold, seed = split_checkpoint_name(path)
         if path.suffix != suffix or fold is None:
             continue
         seeds = seeds_by_fold.setdefault(fold, [])
-        if seed is not None:
+        ensembles = ensembles_by_fold.setdefault(fold, [])
+        if isinstance(seed, tuple):
+            ensembles.append(seed)
+        elif seed is not None:
             seeds.append(seed)
-    labels = [
-        f"{fold}({','.join(map(str, sorted(seeds)))})" if seeds else str(fold)
-        for fold, seeds in sorted(seeds_by_fold.items())
-    ]
+    labels = []
+    for fold, seeds in sorted(seeds_by_fold.items()):
+        entries = [str(seed) for seed in sorted(seeds)]
+        entries += ["ens" + "-".join(map(str, ensemble_seeds)) for ensemble_seeds in sorted(ensembles_by_fold[fold])]
+        labels.append(f"{fold}({','.join(entries)})" if entries else str(fold))
     return " ".join(labels) or "-"
 
 

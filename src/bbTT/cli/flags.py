@@ -106,6 +106,17 @@ def dry_run(target: Target) -> None:
     target.add_argument("--dry-run", action="store_true", help="Validate and list what would run, run nothing.")
 
 
+def ensemble(target: Target) -> None:
+    target.add_argument(
+        "--ensemble",
+        action="store_true",
+        help=(
+            "Export one model per fold that returns the mean over the seeds of --seed, instead of one model per "
+            "fold and seed. Needs at least two seeds. The mean is meant for the 'probabilities' head. (default: off)"
+        ),
+    )
+
+
 def entries(target: Target) -> None:
     target.add_argument("--entries", action="store_true", help="Also print the cache entries the hash is computed from (json).")
 

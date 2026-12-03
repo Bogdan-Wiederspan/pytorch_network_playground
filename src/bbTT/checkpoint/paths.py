@@ -23,7 +23,11 @@ DEFAULT_FOLDS: tuple[int, ...] = (0,)  # folds of a training name when --fold is
 
 # "<name>_fold<k>_seed<s>": the part of a checkpoint or export file name in front of the suffix.
 # The seed is optional only for reading: checkpoints written before the seed was part of the name have none.
-_MEMBER_PATTERN = re.compile(r"^(?P<name>.+)_fold(?P<fold>\d+)(?:_seed(?P<seed>\d+))?$")
+# "<name>_fold<k>_seeds<a>-<b>-...": the export of an ensemble, the mean over these seeds of one fold.
+_MEMBER_PATTERN = re.compile(
+    r"^(?P<name>.+)_fold(?P<fold>\d+)(?:_seed(?P<seed>\d+)|_seeds(?P<ensemble_seeds>\d+(?:-\d+)*))?$"
+)
+ENSEMBLE_SEED_SEPARATOR = "-"
 # how many trainings the "not found" message lists before it points to bbtt-models
 _MAX_LISTED_TRAININGS = 30
 
@@ -123,6 +127,21 @@ def export_file_name(name: str, fold: int | str, seed: int | str) -> str:
     return f"{member_name(name, fold, seed)}{EXPORT_SUFFIX}"
 
 
+def ensemble_export_file_name(name: str, fold: int | str, seeds: Sequence[int]) -> str:
+    """
+    Args:
+        name (str): Name of the training.
+        fold (int | str): Fold the members of the ensemble belong to.
+        seeds (Sequence[int]): Seeds of the members. Their order does not matter, the mean is the same.
+
+    Returns:
+        str: ``<name>_fold<fold>_seeds<a>-<b>-....pt2`` with the seeds in ascending order, so one set of
+        members always gives the same file name and the name says exactly which members are inside.
+    """
+    seed_list = ENSEMBLE_SEED_SEPARATOR.join(str(seed) for seed in sorted(seeds))
+    return f"{name}_fold{fold}_seeds{seed_list}{EXPORT_SUFFIX}"
+
+
 def checkpoint_path(name: str, fold: int | str, seed: int | str) -> pathlib.Path:
     """
     The one place that defines where a checkpoint of a training is stored.
@@ -139,17 +158,17 @@ def checkpoint_path(name: str, fold: int | str, seed: int | str) -> pathlib.Path
     return models_dir() / checkpoint_file_name(name, fold, seed)
 
 
-def split_checkpoint_name(path: pathlib.Path) -> tuple[str, int | None, int | None]:
+def split_checkpoint_name(path: pathlib.Path) -> tuple[str, int | None, int | tuple[int, ...] | None]:
     """
-    The reverse of :func:`checkpoint_file_name` and :func:`export_file_name`.
+    The reverse of :func:`checkpoint_file_name`, :func:`export_file_name` and :func:`ensemble_export_file_name`.
 
     Args:
         path (pathlib.Path): Checkpoint (``.pt``) or export (``.pt2``) file.
 
     Returns:
-        tuple[str, int | None, int | None]: Training name, fold and seed. The seed is None for a file written
-        before the seed was part of the name (``<name>_fold<k>``). A file that follows neither scheme gives its
-        file name without the suffix, None and None.
+        tuple[str, int | None, int | tuple[int, ...] | None]: Training name, fold and seed. The seed is a tuple
+        of seeds for the export of an ensemble, and None for a file written before the seed was part of the name
+        (``<name>_fold<k>``). A file that follows no scheme gives its file name without the suffix, None and None.
     """
     stem = path.name
     # exactly the known suffix is removed, not "everything after the last dot" as path.stem would do
@@ -160,6 +179,9 @@ def split_checkpoint_name(path: pathlib.Path) -> tuple[str, int | None, int | No
     match = _MEMBER_PATTERN.match(stem)
     if match is None:
         return stem, None, None
+    if match["ensemble_seeds"] is not None:
+        ensemble_seeds = tuple(int(seed) for seed in match["ensemble_seeds"].split(ENSEMBLE_SEED_SEPARATOR))
+        return match["name"], int(match["fold"]), ensemble_seeds
     seed = match["seed"]
     return match["name"], int(match["fold"]), None if seed is None else int(seed)
 
@@ -177,7 +199,8 @@ def available_trainings(directory: pathlib.Path) -> dict[str, dict[int, list[int
     if directory.is_dir():
         for path in sorted(directory.glob(f"*{CHECKPOINT_SUFFIX}")):
             name, fold, seed = split_checkpoint_name(path)
-            if fold is not None:
+            # an ensemble exists only as export, a checkpoint always belongs to one seed
+            if fold is not None and not isinstance(seed, tuple):
                 trainings.setdefault(name, {}).setdefault(fold, []).append(seed)
     return {
         name: {fold: sorted(seeds, key=lambda seed: (seed is not None, seed or 0)) for fold, seeds in sorted(folds.items())}
