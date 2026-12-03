@@ -33,6 +33,13 @@ PROTECTED_OVERRIDES: dict[str, str] = {
     # TODO train/validation split is position based over the merged eras, so another era set moves events
     # between training and validation; blocked until the cache is stored per (era, fold)
     "dataset_config.eras": "changes the train/validation split of the checkpoint",
+
+    # the settings of FoldAndSplitCoordinator: a resume must continue on exactly the events the checkpoint was
+    # trained and validated on, otherwise validation events leak into the training
+    "training_config.k_fold": "changes the test fold of the checkpoint",
+    "training_config.split_seed": "changes the train/validation split of the checkpoint",
+    "training_config.train_ratio": "changes the train/validation split of the checkpoint",
+    "training_config.randomize": "changes the train/validation split of the checkpoint",
 }
 
 # Special Case: Incompatibility due to loss changes.
