@@ -76,7 +76,13 @@ def physics_parameter_hypotheses(
 
     # every process id that has values for all physics parameters is a training point
     pids = set.intersection(*(set(v) for v in dataset_config.physics_parameters.values()))
-    return sorted({dataset_config.physics_parameter_values(pid) for pid in pids})
+    hypotheses = {dataset_config.physics_parameter_values(pid) for pid in pids}
+    # augmented points the network was trained on (single physics parameter only, see DataConfig.check_augmentation)
+    accepted = getattr(dataset_config, "accepted_augmented_physics_parameter_values", {}) or {}
+    for name, values in accepted.items():
+        if dataset_config.physics_parameter_names == (name,):
+            hypotheses |= {(float(v),) for v in values}
+    return sorted(hypotheses)
 
 
 def hypothesis_key(hypothesis: tuple[float, ...]) -> float | tuple[float, ...]:

@@ -9,6 +9,7 @@ import torch.utils.data as t_data
 
 from bbTT.data_handling.sampling.batch_size_calculation import BatchSizeAllocator
 from bbTT.data_handling.sampling.epoch import EpochOverview, EpochStatistic
+from bbTT.data_handling.sampling.kl_augmentation import augment_kl_points
 from bbTT.data_handling.sampling.process import Process, ProcessSampleCursor
 from bbTT.data_handling.sampling.sample_strategy import init_strategy
 from bbTT.monitoring.logger.logger import get_logger
@@ -651,6 +652,21 @@ def create_sampler(
             process_type=process_type,
         )
         process_sampler.add_process_instance(process, randomize=True)
+
+    # extra kappa lambda points as mixtures of the simulated samples of this split, added before the
+    # balancing so that every point (simulated or augmented) gets the same share of the batch
+    if dataset_config.has_augmentation:
+        if full_config.loss_config.loss_fn != "cross_entropy":
+            # the augmented processes carry signal yield on top of the simulated ones, a loss on
+            # physics yields (e.g. the Asimov significance) would count that signal twice
+            raise ValueError(
+                f"Augmented kappa lambda points are only supported for the cross_entropy loss, "
+                f"got {full_config.loss_config.loss_fn}. Set DataConfig.augmented_physics_parameter_values = {{}}"
+            )
+        accepted = augment_kl_points(process_sampler, dataset_config, seed=full_config.training_config.seed)
+        if train:
+            # stored with the config in the checkpoint, e.g. for the default hypotheses of the evaluation
+            dataset_config.accepted_augmented_physics_parameter_values = {"kl": accepted}
 
     if process_sampler.has_physics_parameters:
         process_sampler.check_physics_parameter_map()

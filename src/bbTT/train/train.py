@@ -109,7 +109,11 @@ def run_training_loop(
                     "categorical": first_batch["categorical"],
                     "physics_parameters": first_batch.get("physics_parameters"),
                     "process_ids": training_sampler.peek_process_ids(),
-                    "signal_kl": dataset_config.physics_parameters.get("kl", {}),
+                    # kappa lambda per signal process id, augmented points included
+                    "signal_kl": (
+                        {pid: values[0] for pid, values in training_sampler.physics_parameter_map.items()}
+                        if dataset_config.physics_parameter_names == ("kl",) else {}
+                    ),
                     "names": {
                         "continuous": dataset_config.continuous_features,
                         "categorical": dataset_config.categorical_features,

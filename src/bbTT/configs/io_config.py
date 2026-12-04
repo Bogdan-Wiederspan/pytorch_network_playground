@@ -86,6 +86,18 @@ class DataConfig:
     physics_parameter_process_type: str = "hh"  # process type that carries the true physics parameter values
     balance_physics_parameter_points: bool = True  # every physics parameter point gets the same share within a batch
 
+    # extra kappa lambda points without extra simulation: mixtures of the simulated samples, built per split
+    # when the samplers are created, see data_handling/sampling/kl_augmentation.py. Only for the physics parameter "kl".
+    # Negative mixture coefficients are clipped, a point is only used if the clipped share s is at most
+    # augmentation_max_negative_share (its shape then contains a fraction s / (1 + s) of a wrong kappa lambda shape).
+    # Empty dict = only the simulated points. Opt-in: with the four simulated points (era 24) the network
+    # interpolated as well without augmentation, e.g. {"kl": (-1.0, -0.5, 0.5, 1.5, 6.0)} gave no measurable gain
+    augmented_physics_parameter_values: dict[str, tuple[float, ...]] = field(default_factory=dict)
+    augmentation_max_negative_share: float = 0.15
+    # filled when the training sampler is created, the augmented values that passed the threshold
+    # stored in the checkpoint, e.g. for the default hypotheses of the evaluation. Not meant to be configured
+    accepted_augmented_physics_parameter_values: dict[str, tuple[float, ...]] = field(default_factory=dict)
+
     # eras: tuple[ERAS_CHOICE] = ("22pre", "22post", "23pre", "23post",)  # ERAS that are trained on. For each era a separate cache is created
     eras: tuple[ERAS_CHOICE] = ("24",)  # ERAS that are trained on. For each era a separate cache is created
 
@@ -277,17 +289,52 @@ class DataConfig:
             values.append(float(values_by_pid[process_id]))
         return tuple(values)
 
+    @property
+    def has_augmentation(self) -> bool:
+        """Augmented points are configured, they are ignored for a network without physics parameters."""
+        return self.has_physics_parameters and any(self.augmented_physics_parameter_values.values())
+
+    def check_augmentation(self):
+        """
+        Augmented points are only supported for the single physics parameter "kl" (the kappa lambda
+        dependence of ggF HH is known to be quadratic) with at least three simulated points.
+
+        Raises:
+            ValueError: If the augmentation settings can not be used with the configured physics parameters.
+        """
+        if not self.has_augmentation:
+            return
+        if set(self.physics_parameters) != {"kl"}:
+            raise ValueError(
+                "augmented_physics_parameter_values need exactly the physics parameter 'kl', "
+                f"got {self.physics_parameter_names}"
+            )
+        unknown = set(self.augmented_physics_parameter_values) - {"kl"}
+        if unknown:
+            raise ValueError(f"Augmentation is only supported for 'kl', got {sorted(unknown)}")
+        simulated = {float(v) for v in self.physics_parameters["kl"].values()}
+        if len(simulated) < 3:
+            raise ValueError(f"Augmentation needs at least three simulated kappa lambda points, got {sorted(simulated)}")
+        duplicates = sorted(simulated & {float(v) for v in self.augmented_physics_parameter_values["kl"]})
+        if duplicates:
+            raise ValueError(f"Augmented kappa lambda values {duplicates} are already simulated")
+        if not 0 <= self.augmentation_max_negative_share < 1:
+            raise ValueError(f"augmentation_max_negative_share must be in [0, 1), got {self.augmentation_max_negative_share}")
+
     def physics_parameter_scale(self) -> tuple[list[float], list[float]]:
         """
         Fixed mean and std per physics parameter, calculated from the configured values.
         Used to standardize the physics parameters before they enter the network.
+        Configured augmented values are included, independent of whether they pass the threshold, so
+        the scale only depends on the config and is identical when a checkpoint is reloaded.
 
         Returns:
             tuple[list[float], list[float]]: Mean and std, ordered like ``physics_parameter_names``.
         """
         means, stds = [], []
-        for values_by_pid in self.physics_parameters.values():
+        for name, values_by_pid in self.physics_parameters.items():
             values = [float(v) for v in values_by_pid.values()]
+            values += [float(v) for v in self.augmented_physics_parameter_values.get(name, ())]
             mean = sum(values) / len(values)
             std = (sum((v - mean) ** 2 for v in values) / len(values)) ** 0.5
             means.append(mean)
@@ -360,6 +407,8 @@ class DataConfig:
                 f"eras {self.eras} mix b-taggers {sorted(btaggers)}; "
                 "only eras with the same b-tagger can be trained together"
             )
+
+        self.check_augmentation()
 
         # every configured feature must be registered with the right kind and exist in every configured era;
         # the lists are never trimmed here, continuous_features_by_era holds one per era that differs

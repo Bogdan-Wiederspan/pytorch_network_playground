@@ -47,11 +47,16 @@ def load_checkpoint(path: pathlib.Path) -> dict[str, Any]:
         raise FileNotFoundError(msg)
     checkpoint = torch.load(path, map_location=CPU_DEVICE, weights_only=True)
 
-    # checkpoints from before physics parameters (pNN) existed have no such field, these networks were
-    # trained without physics parameters. Not setting it leaves the attribute missing, since from_dict skips it
+    # checkpoints from before physics parameters (pNN) or augmented kappa lambda points existed have no such
+    # fields, these networks were trained without them. Not setting them leaves the attributes missing, since
+    # from_dict skips them. The augmented values enter the input scale of the physics parameters, so the
+    # current default must not be used for old checkpoints
     dataset_config = checkpoint.get("full_config", {}).get("dataset_config")
     if isinstance(dataset_config, dict):
         dataset_config.setdefault("physics_parameters", {})
+        dataset_config.setdefault("augmented_physics_parameter_values", {})
+        dataset_config.setdefault("augmentation_max_negative_share", 0.0)
+        dataset_config.setdefault("accepted_augmented_physics_parameter_values", {})
     return checkpoint
 
 
