@@ -44,6 +44,14 @@ bash install_venv.sh python3.11
 bash install_env.sh python3 maxwell
 ```
 
+The `.pt2` export needs the torch release of the framework that loads the model (`EXPORT_TORCH_VERSION` in
+`config.sh`). If the virtualenv of your system has another torch (naf), create the export virtualenv once as well.
+It is small (CPU torch, `requirements_export.txt`) and only used by `bbtt-export`:
+
+```bash
+bash install_env.sh python3 export
+```
+
 ## 4. Every new shell
 
 ```bash
@@ -185,6 +193,10 @@ threads if the machine is shared.
 
 Export a checkpoint to torch-export (`.pt2`) with a dynamic batch dimension.
 This is necessary when running the model with "Columnflow".
+A `.pt2` file can only be loaded by the torch release it was written with, so `bbtt-export` checks
+`EXPORT_TORCH_VERSION` from `config.sh` first. If the active virtualenv has that release, the export runs there.
+If not, it restarts itself under `EXPORT_PYTHON`, the python of the export virtualenv (see section 3).
+If the release is wrong there as well, it aborts and nothing is exported.
 The export is written next to the checkpoints as `${MODELS_DIR}/<name>_fold<k>_seed<s>.pt2`.
 
 ```bash
