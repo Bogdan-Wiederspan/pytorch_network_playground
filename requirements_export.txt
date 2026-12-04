@@ -1,0 +1,8 @@
+# Environment of the pt2 export (bbtt-export), created with 'bash install_env.sh python3 export'.
+# torch must be the release of the framework that loads the export, keep it equal to EXPORT_TORCH_VERSION
+# in config.sh.
+# The CPU build is enough: the export runs on the CPU and needs no CUDA libraries.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0+cpu
+numpy==2.0.2
+psutil==7.2.2

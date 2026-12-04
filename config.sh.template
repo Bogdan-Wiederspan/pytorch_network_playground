@@ -33,10 +33,10 @@ export VENV_ROOT="/data/dust/user/${USER}/pyenv_virtualenvs"  # directory contai
 export ML_ENV_CHOICE="ml_torch" # name of the virtualenv
 export ML_ENV="${ML_ENV_CHOICE}_${ML_SYSTEM}"
 
-
-# optional: run the pt2 export (bbtt-export) with the torch version of the framework that will load the
-# model. The maxwell virtualenv has it (torch 2.8.0), the naf one not; the export runs on the CPU, so the
-# maxwell venv works on naf as well. On maxwell the interpreter is the active one and nothing is switched.
-# EXPORT_SETUP is sourced first when set (e.g. for a cvmfs environment). Empty EXPORT_PYTHON: no switch.
-export EXPORT_PYTHON=""
-export EXPORT_SETUP=""
+# bbtt-export converts trained networks (pt) into graph representations (pt2), ready to be used by Analysis
+# problem can happen if a version mismatch happens between both frameworks
+# Analysis uses torch 2.80, while this DNN framework uses 2.5.1
+# export has its own environment for this compatibility purpose
+export EXPORT_TORCH_VERSION="2.8.0" # goal version for conversion
+export EXPORT_ENV="${ML_ENV_CHOICE}_export"  # name of the export virtualenv
+export EXPORT_PYTHON="${VENV_ROOT}/${EXPORT_ENV}/bin/python" # link to python version of the environment

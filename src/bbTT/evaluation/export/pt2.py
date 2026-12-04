@@ -315,7 +315,7 @@ def run(args: argparse.Namespace) -> int:
     Returns:
         int: Exit code, 0 on success.
     """
-    # the consumer must load the graph with the same torch, so make the pair visible in every export log
+    # the tool has checked the torch release (EXPORT_TORCH_VERSION), the log keeps the pair visible per export
     logger_inst.info(f"Export with python {sys.executable} and torch {torch.__version__}")
     # one checkpoint file per pair of fold and seed of a training name, or the one given file
     sources = resolve_checkpoints(args.path, args.fold, args.seed)
@@ -342,8 +342,8 @@ def run(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """
-    Entry point of ``python -m bbTT.evaluation.export.pt2``, also what ``bbtt-export`` starts under
-    ``EXPORT_PYTHON``: parse the arguments and call :func:`run`.
+    Entry point of ``python -m bbTT.evaluation.export.pt2``, the same as ``bbtt-export``: parse the arguments,
+    check the torch release (``EXPORT_TORCH_VERSION``) and call :func:`run`.
 
     Args:
         argv (list[str] | None): Arguments without the program name, ``None`` reads ``sys.argv``;
