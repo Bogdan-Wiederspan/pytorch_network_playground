@@ -198,8 +198,10 @@ def load_files_and_convert_to_numpy(
         # this weight combines all corrections, but also over-sampling of mc generator
         combined_weight = events["normalization_weight"]
 
-        for w in weights_in_current_file:
-            combined_weight = combined_weight * events[w]
+        # sorted, so the weights are multiplied in the same order in every run
+        # HINT: a set of strings has another order in every python process, the product then differs in the last float digits
+        for w in sorted(weights_in_current_file):
+             combined_weight = combined_weight * events[w]
         events["combined_weight"] = combined_weight
 
         # calculate evaluation phase space mask
