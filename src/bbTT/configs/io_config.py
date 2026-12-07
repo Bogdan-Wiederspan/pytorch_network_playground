@@ -10,7 +10,6 @@ from typing import Literal, Optional, get_args
 from bbTT.data_handling.eras import ERAS, column_prefix, era_order
 from bbTT.data_handling.features import FEATURES
 from bbTT.data_handling.io.find_datasets import cached_find_datasets
-from bbTT.utils.constants import EMPTY_FLOAT
 
 # eras that can be configured chosen from, in chronological order
 # the related data of an era is stored in data_handling/eras.py
@@ -60,7 +59,7 @@ class DataConfig:
 
     categorical_features: tuple[str] = (
         "pair_type",
-        # "_channel_id",
+        # "channel_id",
         "dm1",
         "dm2",
         "vis_tau1_charge",
@@ -244,15 +243,16 @@ class DataConfig:
 
     def cache_entries(self):
         """
-        Return a dictionary of the config that defines uniquely the dataset.
+        Return a dictionary of the config that defines uniquely which events are stored in the cache.
         This is relevant for caching algorithms, as changes in this config will create a new hash of the data.
+
+        The features are not part of it: every feature is stored as its own column, so another feature
+        list uses the same cache and only the missing columns are added, see ``DataCacher``.
+        ``target_map`` and ``expected_embedding_inputs`` do not change the stored events either,
+        both are part of the statistics fingerprint, see ``FeatureStatisticCache.build_fingerprint``.
         """
         return {
             "production": self.production,
-            "target_map": self.target_map,
-            "continuous_features": self.continuous_features,
-            "categorical_features": self.categorical_features,
-            "expected_embedding_inputs": self.expected_embedding_inputs,
             "datasets": self.dataset_pattern,
             "file_type": self.file_type,
             "cuts": self.cuts,

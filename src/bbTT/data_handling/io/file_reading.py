@@ -86,6 +86,7 @@ def load_files_and_convert_to_numpy(
     branches: Union[list[str], str, None] = None,
     cut: Union[list[str], str, None] = None,
     jagged: Union[dict[str, tuple[str, int, float]], None] = None,
+    prefix: Union[str, None] = None,
 ) -> tuple[list[np.ndarray], list[tuple[str, int, int]]]:
     """
     Load all files in *files_path* and return one structured numpy array per file.
@@ -101,6 +102,8 @@ def load_files_and_convert_to_numpy(
         jagged (dict[str, tuple[str, int, float]], optional): Flat column -> (branch, index, fill): the column is
             created from entry *index* of the jagged *branch*, *fill* is used when the entry is missing.
             Such columns may be listed in *branches*, the branch itself is read instead. Defaults to None.
+        prefix (str, optional): Prefix of the four-vector branches used for the evaluation masks, ex. "reg_dnn_moe".
+            If None it is guessed from the first entry of *branches*. Defaults to None.
 
     Returns:
         tuple[list[np.ndarray], list[tuple[str, int, int]]]: Per file the selected events as structured array,
@@ -117,7 +120,8 @@ def load_files_and_convert_to_numpy(
     }
 
     # columns necessary for evaluation masks, the era specific b-tag score is added per file below
-    suffix = "res_dnn_pnet" if branches[0].startswith("res_dnn_pnet") else "reg_dnn_moe"
+    # HINT: the guess only works if the first branch is a prefixed feature, pass *prefix* when only single columns are read
+    suffix = prefix or ("res_dnn_pnet" if branches[0].startswith("res_dnn_pnet") else "reg_dnn_moe")
     mask_fields = (
         [f"{suffix}_vis_tau{num}_{kin}" for num in ("1", "2") for kin in ("px", "py", "pz", "e")]
         + ["HHBJet_mass"]
@@ -176,10 +180,12 @@ def load_files_and_convert_to_numpy(
         # evaluate the cut with the branches as variables and keep the passing events
         # the builtins are removed, so only branches are known inside the cut
         if cut_code is not None:
+            # HINT: eval takes no keyword arguments, the order is (source, globals, locals)
             passed = eval(
-                source=cut_code, # code that is evaluated, ex. "(leptons_os == 1) & (HHBJet_mass > 0)", returns bool array
-                globals={"__builtins__": {}},
-                locals={field: events[field] for field in cut_fields}) # the cut string
+                cut_code,  # code that is evaluated, ex. "(leptons_os == 1) & (HHBJet_mass > 0)", returns bool array
+                {"__builtins__": {}},  # globals
+                {field: events[field] for field in cut_fields},  # locals, the branches of the cut
+            )
             events = events[passed]
 
         # --- jagged splitting ---

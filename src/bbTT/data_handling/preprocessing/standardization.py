@@ -134,6 +134,10 @@ class FeatureStatisticCache(BaseCacher):
         return {
             "eras": list(self.config.eras),
             "features": list(self.features),
+            # both left the cache hash, the fold cache only stores columns
+            # ex. target_map {"hh": 0, "tt": 1, "dy": 2}, expected_embedding_inputs {"pair_type": [0, 1, 2]}
+            "target_map": dict(self.config.target_map),
+            "expected_embedding_inputs": self.config.expected_embedding_inputs,
             "padding": self.padding_dummy,
             "return_dummy": self.return_dummy,
             # only the chosen statistic and its own settings: the settings of the other statistics

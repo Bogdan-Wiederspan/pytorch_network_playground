@@ -192,7 +192,12 @@ def run(args: argparse.Namespace) -> int:
         np.random.seed(seed)
 
         if events is None:
-            events = io.get_data(full_config.dataset_config, rebuild_cache=False, save_cache=False)
+            events = io.get_data(
+                full_config.dataset_config,
+                k_fold=full_config.training_config.k_fold,
+                rebuild_cache=False,
+                save_cache=False,
+            )
             loaded_data_hash = used_data_hash
         elif used_data_hash != loaded_data_hash:
             raise ValueError(

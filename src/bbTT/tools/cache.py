@@ -19,9 +19,12 @@ def cached_eras(path: pathlib.Path) -> str:
         path (pathlib.Path): ``$CACHE_DIR/<hash>``.
 
     Returns:
-        str: Eras with a ``<era>.pt`` file, chronological, unknown names last; ``-`` for none.
+        str: Eras with fold files (``<era>/k*_fold*.pt``), chronological, unknown names last; ``-`` for none.
     """
-    eras = sorted((file.stem for file in path.glob("*.pt")), key=lambda era: (era not in ERAS, era_order(era) if era in ERAS else 0, era))
+    eras = sorted(
+        (directory.name for directory in path.iterdir() if directory.is_dir() and any(directory.glob("k*_fold*.pt"))),
+        key=lambda era: (era not in ERAS, era_order(era) if era in ERAS else 0, era),
+    )
     return " ".join(eras) or "-"
 
 
@@ -57,11 +60,12 @@ def files(cache_dir: pathlib.Path) -> pd.DataFrame:
         cache_dir (pathlib.Path): ``$CACHE_DIR/<hash>``.
 
     Returns:
-        pd.DataFrame: Index file name; columns ``size``, ``modified``.
+        pd.DataFrame: Index file name relative to the cache, ex. ``24/k5_fold0.pt``; columns ``size``, ``modified``.
     """
+    # the fold files lie one level deeper in their era directory
     rows = {
-        file.name: {"size": storage.human_size(file.stat().st_size), "modified": storage.modified(file).strftime("%Y-%m-%d %H:%M")}
-        for file in sorted(cache_dir.iterdir())
+        str(file.relative_to(cache_dir)): {"size": storage.human_size(file.stat().st_size), "modified": storage.modified(file).strftime("%Y-%m-%d %H:%M")}
+        for file in sorted(cache_dir.rglob("*"))
         if file.is_file()
     }
     return pd.DataFrame.from_dict(rows, orient="index", columns=["size", "modified"]).rename_axis("file")

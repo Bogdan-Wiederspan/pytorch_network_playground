@@ -107,7 +107,12 @@ def prepare_fold_data(
         FoldData: Samplers of the training and validation split and the feature statistics of the training split.
     """
     # events is of form : {uid : {"COLUMN_NAME": torch.Tensor}}
-    events = get_data(full_config.dataset_config, rebuild_cache=rebuild_cache, save_cache=save_cache)
+    events = get_data(
+        full_config.dataset_config,
+        k_fold=full_config.training_config.k_fold,
+        rebuild_cache=rebuild_cache,
+        save_cache=save_cache,
+    )
 
     fold_split_coordinator = FoldAndSplitCoordinator(
         events=events,
