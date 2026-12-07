@@ -43,7 +43,7 @@ def load_counts(path: pathlib.Path, before_cut: bool = False) -> dict[str, int]:
 
     ``<era>_pid_sizes.json`` holds plain counts. ``<era>_dataset_sizes.json`` holds per dataset
     a list of ``[file_path, entries_in_tree, entries_after_cut]`` per root file (see
-    ``root_reading.load_root_and_convert_to_numpy``), which is summed over the files here.
+    ``file_reading.load_files_and_convert_to_numpy``), which is summed over the files here.
 
     Args:
         path (pathlib.Path): Sizes file.
