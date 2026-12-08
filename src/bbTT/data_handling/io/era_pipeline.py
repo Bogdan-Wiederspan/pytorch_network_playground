@@ -52,10 +52,6 @@ def create_era_caches(config, cache: DataCacher, k_fold: int, rebuild_cache: boo
             raise ValueError(f"cache of era {era} misses the base columns {sorted(missing)}, rebuild it with --rebuild_cache")
         logger_inst.info(f"Cache of era {era} misses {len(missing_features)} features, reading them: {sorted(missing_features)}")
 
-        # weights and masks are base columns, if the cache has them they are not read and not built again
-        # reading a feature then costs about half, ex. 1 branch instead of 1 + 18 mask branches + 15 weights
-        features_only = not missing.intersection(BASE_COLUMNS)
-
         # ---- read the missing columns from the raw files ----
         logger_inst.info(f"Start loading and filtering of data for era {era}")
         read_columns = list(missing_features.values())
@@ -66,7 +62,6 @@ def create_era_caches(config, cache: DataCacher, k_fold: int, rebuild_cache: boo
             jagged={column: split for column, split in config.uproot_jagged_columns.items() if column in read_columns},
             flush_threshold_rows=config.flush_threshold,
             prefix=config.data_prefix,
-            features_only=features_only,
         )
         cache.save_sizes(sizes=num_events_per_dataset, era=era, is_pid=False)
         cache.save_sizes(sizes=num_events_per_pid, era=era, is_pid=True)
@@ -81,7 +76,7 @@ def create_era_caches(config, cache: DataCacher, k_fold: int, rebuild_cache: boo
                 in_fold = fold_of_event == fold
                 # a small process can have no event in a fold, such a uid is not written to that fold
                 if in_fold.any():
-                    fold_events[fold][uid] = convert_to_torch_columns(array[in_fold], missing_features, features_only=features_only)
+                    fold_events[fold][uid] = convert_to_torch_columns(array[in_fold], missing_features)
             del array
 
         # ---- write the fold files ----
