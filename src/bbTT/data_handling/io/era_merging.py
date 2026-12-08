@@ -41,7 +41,7 @@ def merge_era_events(era_events: dict[Any, EventDict]) -> EventDict:
         # pop: the inputs are in RAM, so they must be freed while the output grows
         chunks = [events.pop(uid) for events in era_events.values() if uid in events]
         merged[uid] = _merge_uid_chunks(chunks)
-        logger_inst.debug(f"Merged {uid}: {merged[uid]['continuous'].shape[0]} events from {len(chunks)} parts")
+        logger_inst.debug(f"Merged {uid}: {len(merged[uid]['product_of_weights'])} events from {len(chunks)} parts")
         del chunks
     return merged
 

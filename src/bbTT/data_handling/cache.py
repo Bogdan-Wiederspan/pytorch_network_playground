@@ -77,7 +77,6 @@ class DataCacher(BaseCacher):
         if not path.exists():
             raise FileNotFoundError(f"Requested cache for era: {era} fold: {fold} does not exist at {path}")
 
-        logger_inst.debug(f"Memory-mapping cache from: {path}")
         # load a handle and access underlying array from disk when needed
         return torch.load(path, mmap=True, weights_only=True)
 
@@ -105,6 +104,9 @@ class DataCacher(BaseCacher):
             stored = self.load_fold(era, fold, k_fold)
             stored_columns = set.intersection(*(set(uid_columns) for uid_columns in stored.values())) if stored else set()
             missing[fold] = set(columns) - stored_columns
+
+        num_missing = len(set().union(*missing.values()))
+        logger_inst.debug(f"Checked the columns of era {era} in {k_fold} folds: {num_missing} of {len(columns)} missing")
         return missing
 
     def add_columns(self, era: str, fold: int, k_fold: int, columns: dict[tuple[str, int], dict[str, torch.Tensor]]) -> None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 # standard imports
 import argparse
 import sys
-from typing import Callable, Iterable, Literal
+from typing import Callable, Literal
 
 # package imports
 import numpy as np
@@ -51,22 +51,23 @@ def evaluate_model_on_fold(
     events: dict[torch.Tensor],
     model_inst: torch.nn.Module,
     full_config: Literal["DataClass"],
-    folds: Iterable[int],
+    fold: int,
     evaluate_on: str,
     head: HEAD_CHOICE = "probabilities",
     last_activation_fn: Literal["sigmoid", "softmax", "identity"] = "identity",
     batch_size=1,
 ) -> torch.tensor:
     """
-    Function to evaluate *folds* with given *model_inst*.
+    Function to evaluate the *events* of one *fold* with given *model_inst*.
     The configuration if handled by *full_config* and describes the network when it was trained.
-    By default only the test set it evaluated, but *evaluate_on* can be extended to also evaluate training and validation set again.
+    The *events* are already the split that is evaluated, see ``load_test_events`` and ``load_split_events``.
 
     Args:
+        events (dict[torch.Tensor]): Events of the split *evaluate_on* of *fold*, {uid: {column: tensor}}.
         model_inst (torch.nn.Module): Loaded model instance, that is used to evaluate the data.
         full_config (Literal[&quot;DataClass&quot;]): Dataclass containing all other configs, is also located in the checkpoint and describes the network when it was trained.
-        folds (Iterable[int]): Iterable of folds to evaluate on. Careful: Network should match the fold it was trained on, no check is performed.
-        evaluate_on (Iterable[str]): Iterable containing: "test", "training" or "validation", defines which indices are used of the input data used for training.
+        fold (int): Fold the *events* belong to. Careful: Network should match the fold it was trained on, no check is performed.
+        evaluate_on (str): "test", "training" or "validation", the split the *events* hold. Only used for the log.
         head (HEAD_CHOICE, optional): Head of the model that is evaluated, see BaseModel.HEADS. Defaults to "probabilities".
         last_activation_fn (Literal["sigmoid", "softmax", "identity"], optional): Extra activation on top of the
             selected head, only allowed on the "logits" head. Defaults to "identity".
@@ -82,8 +83,8 @@ def evaluate_model_on_fold(
     with torch.no_grad():
         model_inst.eval()
 
-        # --- load data and split by indices ---
-        columns_to_split = (
+        # columns that are saved next to the scores
+        columns_to_save = (
             "event_id",
             "normalization_weights",
             "product_of_weights",
@@ -101,57 +102,36 @@ def evaluate_model_on_fold(
                 "Use 'identity' or the 'logits' head to avoid a double activation."
             )
 
-        dnn_scores = {}
-        for fold in folds:
-            fold_split_coordinator = k_fold.FoldAndSplitCoordinator(
-                events=events,
-                c_fold=fold,
-                k_fold=full_config.training_config.k_fold,
-                seed=full_config.training_config.split_seed,
-                training_percentage=full_config.training_config.train_ratio,
-                randomize=full_config.training_config.randomize
-            )
-            # --- run model on specific splits ---
-            dnn_scores[fold] = {}
-            logger_inst.info(f"Evaluate {evaluate_on} data of fold {fold}")
+        # --- run model on the events ---
+        dnn_scores = {fold: {}}
+        logger_inst.info(f"Evaluate {evaluate_on} data of fold {fold}")
 
-            for uid in events.keys():
-                idx = fold_split_coordinator.indices[uid][evaluate_on]
+        for uid in events.keys():
+            total_n = len(events[uid]["event_id"])
 
-                # when no events left after split move on
-                total_n = len(idx)
-                if total_n == 0:
-                    continue
+            # the binned head carries a leading bin axis, so the output shape is fixed after the first batch
+            uid_scores = None
 
-                # the binned head carries a leading bin axis, so the output shape is fixed after the first batch
-                uid_scores = None
+            for start_idx in range(0, total_n, batch_size):
+                end_idx = min(start_idx + batch_size, total_n)
 
-                for start_idx in range(0, total_n, batch_size):
-                    end_idx = min(start_idx + batch_size, total_n)
-                    batch_idx = idx[start_idx:end_idx]
+                continuous_inputs = events[uid]["continuous"][start_idx:end_idx]
+                categorical_inputs = events[uid]["categorical"][start_idx:end_idx]
 
-                    continuous_inputs = events[uid]["continuous"][batch_idx]
-                    categorical_inputs = events[uid]["categorical"][batch_idx]
+                logits = model_inst(categorical_inputs=categorical_inputs, continuous_inputs=continuous_inputs)
+                scores = last_fn(model_inst.head(head, logits))
 
-                    logits = model_inst(categorical_inputs=categorical_inputs, continuous_inputs=continuous_inputs)
-                    scores = last_fn(model_inst.head(head, logits))
+                if uid_scores is None:
+                    # event axis is always the second last one: [event, node] or [bin, event, node]
+                    out_shape = (*scores.shape[:-2], total_n, num_targets)
+                    uid_scores = torch.empty(out_shape, dtype=torch.float32)
+                uid_scores[..., start_idx:end_idx, :] = scores.detach().cpu()
 
-                    if uid_scores is None:
-                        # event axis is always the second last one: [event, node] or [bin, event, node]
-                        out_shape = (*scores.shape[:-2], total_n, num_targets)
-                        uid_scores = torch.empty(out_shape, dtype=torch.float32)
-                    uid_scores[..., start_idx:end_idx, :] = scores.detach().cpu()
+            # the scores are in the order of the events, the columns are added next to them
+            dnn_scores[fold][uid] = {"scores": uid_scores}
+            for column in columns_to_save:
+                dnn_scores[fold][uid][column] = events[uid][column]
 
-                dnn_scores[fold][uid] = {
-                    "scores": uid_scores,
-                    "fold_index": idx,
-                }
-
-                # add splitted content on top
-                for column in columns_to_split:
-                    dnn_scores[fold][uid][column] = events[uid][column][idx]
-
-            del uid_scores
         return dnn_scores
 
 
@@ -180,9 +160,10 @@ def run(args: argparse.Namespace) -> int:
     DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     logger_inst.info(f"DEVICE: {DEVICE}")
 
-    # the data is loaded once, with the config of the first checkpoint; the members of one training share it
-    events = None
-    loaded_data_hash = None
+    # only the folds that are evaluated are loaded, and they are kept as long as the next checkpoint needs the same data
+    # ex. the seeds of one fold share their events, the next fold loads its own
+    loaded_events = {}
+    loaded_for = None
     for source in sources:
         # every member is evaluated by its own checkpoint, fold and seed are the ones the checkpoint was trained with
         model_inst, full_config, fold, seed = rebuild_checkpoint_information(source)
@@ -191,19 +172,31 @@ def run(args: argparse.Namespace) -> int:
         torch.manual_seed(seed)
         np.random.seed(seed)
 
-        if events is None:
-            events = io.get_data(
-                full_config.dataset_config,
-                k_fold=full_config.training_config.k_fold,
-                rebuild_cache=False,
-                save_cache=False,
-            )
-            loaded_data_hash = used_data_hash
-        elif used_data_hash != loaded_data_hash:
-            raise ValueError(
-                f"checkpoint {source.path.name} was trained on data {used_data_hash}, the checkpoints before on "
-                f"{loaded_data_hash}; evaluate checkpoints of different data in separate calls"
-            )
+        fold_split_coordinator = k_fold.FoldAndSplitCoordinator(
+            c_fold=fold,
+            k_fold=full_config.training_config.k_fold,
+            seed=full_config.training_config.split_seed,
+            training_percentage=full_config.training_config.train_ratio,
+            randomize=full_config.training_config.randomize,
+        )
+
+        # the data hash does not know the features, so the whole dataset config decides if the events can be reused
+        needed_for = (full_config.dataset_config, fold_split_coordinator.fingerprint())
+        if needed_for != loaded_for:
+            loaded_events = {}
+            loaded_for = needed_for
+
+        # ---- load the splits that are not loaded yet ----
+        if "test" in args.evaluate_on and "test" not in loaded_events:
+            loaded_events["test"] = io.load_test_events(full_config.dataset_config, fold_split_coordinator)
+        if {"training", "validation"} & (set(args.evaluate_on) - set(loaded_events)):
+            # training and validation come out of the same files, so they are loaded together
+            split_events = io.load_split_events(full_config.dataset_config, fold_split_coordinator)
+            for split in ("training", "validation"):
+                # keep only what is evaluated, the other split would just fill the memory
+                if split in args.evaluate_on:
+                    loaded_events[split] = split_events[split]
+            del split_events
 
         # same name for a training name and for its file: <name>_fold<k>_seed<s>
         model_name = member_name(source.name, fold, seed)
@@ -215,11 +208,11 @@ def run(args: argparse.Namespace) -> int:
             evaluated_data = evaluate_model_on_fold(
                 model_inst=model_inst,
                 full_config=full_config,
-                folds=[fold],
+                fold=fold,
                 head=args.head,
                 evaluate_on=evaluate_on,
                 last_activation_fn=args.add_activation,
-                events=events,
+                events=loaded_events[evaluate_on],
                 batch_size=args.batch_size,
             )
 

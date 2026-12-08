@@ -10,6 +10,87 @@ logger_inst = get_logger(__name__)
 class FoldAndSplitCoordinator:
     def __init__(
         self,
+        c_fold: int,
+        k_fold: int,
+        training_percentage: float,
+        seed: int = 0,
+        randomize: bool = True,
+    ):
+        """
+        Holds the settings of the k-fold cross-validation and splits the events into training and validation.
+        The fold of an event is ``event_id % k_fold``, the cache stores every fold in its own file.
+        So the fold *c_fold* is the test fold and is simply not loaded, the other k-1 folds are split here.
+
+        The split is done per unit: the events of one process in one file (one era, one fold), see ``split_unit``.
+        A unit never changes when another era or fold is loaded next to it, so the split of an event
+        does not depend on the configured eras.
+
+        Args:
+            c_fold (int): Current fold. This fold is used as test fold and not included in training and validation data.
+            k_fold (int): Number of folds.
+            training_percentage (float): Percentage of training data in every unit. Needs to be in range of (inclusive) 0 and 1.
+            seed (int, optional): Seed for the randomizer of the indices. Defaults to 0.
+            randomize (bool, optional): If True randomize the order of the events of a unit before the split. Defaults to True.
+
+        Raises:
+            ValueError: If *k_fold* is smaller or equal to 0, since at least one fold is necessary for a test split.
+            ValueError: If *training_percentage* is not in range of (inclusive) 0 and 1, since this defines the split of training and validation data.
+        """
+        if k_fold <= 0:
+            raise ValueError("k_fold parameter needs to be > 0")
+
+        if (training_percentage > 1) or (training_percentage < 0):
+            raise ValueError("Training percentage needs to be in range of (inclusive) 0 and 1")
+
+        self.current_fold = c_fold
+        self.k_fold = k_fold
+        self.seed = seed
+        self.percentage_training = training_percentage
+        self.randomize = randomize
+
+    def fingerprint(self) -> dict[str, Any]:
+        """
+        Unique information that describes WHICH events end up in the training set.
+        Equal fingerprints => same training events and ordering.
+
+        Returns:
+            dict[str, Any]: JSON-serializable split parameters.
+        """
+        return {
+            "current_fold": self.current_fold,
+            "k_fold": self.k_fold,
+            "seed": self.seed,
+            "training_percentage": self.percentage_training,
+            "randomize": self.randomize,
+            # HINT: the legacy coordinator split over all merged events with the same settings
+            # this entry keeps statistics of that split from being reused
+            "split_per": "era_fold",
+        }
+
+    def split_unit(self, num_events: int) -> tuple[torch.Tensor, torch.Tensor]:
+        """
+        Split the events of one unit into training and validation.
+
+        Args:
+            num_events (int): Number of events of the unit, ex. the events of ("tt", 1100) in era 24, fold 2.
+
+        Returns:
+            tuple[torch.Tensor, torch.Tensor]: Positions of the training events and of the validation events
+                inside the unit. Every position from 0 to *num_events* - 1 is in exactly one of them.
+        """
+        order = torch.arange(num_events)
+        if self.randomize:
+            order = torch.randperm(num_events, generator=torch.Generator().manual_seed(self.seed))
+
+        train_length = int(round(num_events * self.percentage_training))
+        return order[:train_length], order[train_length:]
+
+
+class LegacyFoldAndSplitCoordinator:
+    # not used anymore, kept as reference
+    # it needs all folds merged in RAM and splits by position over all of them
+    def __init__(
+        self,
         events: dict[torch.Tensor],
         c_fold: int,
         k_fold: int,
