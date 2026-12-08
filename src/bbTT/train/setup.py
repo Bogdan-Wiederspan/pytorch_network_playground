@@ -7,7 +7,7 @@ import torch
 
 import bbTT.data_handling.sampling.sampler as sampler
 from bbTT.checkpoint.checkpoint import CheckPoint
-from bbTT.data_handling.io import get_data
+from bbTT.data_handling.io import load_split_events
 from bbTT.data_handling.preprocessing.k_fold import FoldAndSplitCoordinator
 from bbTT.data_handling.preprocessing.standardization import FeatureStatisticCache
 from bbTT.data_handling.sampling.weight import WeightAggregator
@@ -24,16 +24,6 @@ if TYPE_CHECKING:
     from bbTT.data_handling.sampling.sampler import ProcessSampler
 
 logger_inst = get_logger(__name__)
-
-# columns that are split per fold into training and validation
-COLUMNS_TO_SPLIT = (
-    "continuous",
-    "categorical",
-    "event_id",
-    "normalization_weights",
-    "product_of_weights",
-    "evaluation_mask",
-)
 
 
 @dataclass
@@ -90,10 +80,10 @@ def prepare_fold_data(
     save_cache: bool,
 ) -> FoldData:
     """
-    Load the events, split them for the fold and wrap the splits into samplers.
+    Load the events of the fold, already split into training and validation, and wrap the splits into samplers.
 
-    The order inside is fixed by memory: the weight statistics need all events, so the aggregator
-    runs before the split, and the split releases the full event dict on the fly.
+    Only the folds that are trained on are loaded. The test fold is opened for its weights,
+    the weight statistics sum over all events of a process.
 
     Args:
         full_config (FullConfig): Complete configuration of the run.
@@ -106,11 +96,7 @@ def prepare_fold_data(
     Returns:
         FoldData: Samplers of the training and validation split and the feature statistics of the training split.
     """
-    # events is of form : {uid : {"COLUMN_NAME": torch.Tensor}}
-    events = get_data(full_config.dataset_config, rebuild_cache=rebuild_cache, save_cache=save_cache)
-
     fold_split_coordinator = FoldAndSplitCoordinator(
-        events=events,
         c_fold=current_fold,
         k_fold=full_config.training_config.k_fold,
         seed=full_config.training_config.split_seed,
@@ -118,13 +104,18 @@ def prepare_fold_data(
         randomize=full_config.training_config.randomize,
     )
 
-    # weight statistics need all events, so this runs before the split consumes them
-    weight_aggregator = WeightAggregator(events, fold_split_coordinator.indices)
-    split_events = fold_split_coordinator.split_and_free(
-        events, kinds=("training", "validation"), columns=COLUMNS_TO_SPLIT
+    # split_events is of form : {"training" | "validation" | "test": {uid : {"COLUMN_NAME": torch.Tensor}}}
+    split_events = load_split_events(
+        full_config.dataset_config,
+        fold_split_coordinator,
+        rebuild_cache=rebuild_cache,
+        save_cache=save_cache,
     )
+
+    # weight statistics need the weights of all three splits, so this runs before the samplers consume the events
+    weight_aggregator = WeightAggregator(split_events["training"], split_events["validation"], split_events["test"])
     train_events, validation_events = split_events["training"], split_events["validation"]
-    del events
+    del split_events
 
     logger_inst.info("Create Sampler")
     training_sampler = sampler.create_sampler(
