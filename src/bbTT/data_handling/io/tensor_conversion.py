@@ -21,15 +21,16 @@ BASE_COLUMNS = {
 
 def combine_evaluation_mask(columns: dict[str, torch.Tensor]) -> torch.Tensor:
     """
-    Build the mask of the evaluation phase space from the single mask columns.
+    Build the mask of the evaluation phase space from the single mask columns:
+    at least one b-tagged jet, the di-tau mass window and the di-b-jet mass window.
 
     Args:
-        columns (dict[str, torch.Tensor]): Columns holding "mask_at_least_1_bjet", "mask_at_least_2_bjet" and "mask_di_tau".
+        columns (dict[str, torch.Tensor]): Columns holding "mask_at_least_1_bjet", "mask_di_tau" and "mask_di_bjet".
 
     Returns:
         torch.Tensor: Boolean mask per event.
     """
-    return columns["mask_at_least_1_bjet"] & columns["mask_at_least_2_bjet"] & columns["mask_di_tau"]
+    return columns["mask_at_least_1_bjet"] & columns["mask_di_tau"] & columns["mask_di_bjet"]
 
 
 def convert_to_torch_columns(array: np.ndarray, features: dict[str, str]) -> dict[str, torch.Tensor]:
