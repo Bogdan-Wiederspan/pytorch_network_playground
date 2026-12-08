@@ -68,6 +68,11 @@ def cache_selection(parser: argparse.ArgumentParser) -> None:
     _selection(parser, flags.current, flags.hash_, required=False)
 
 
+def build_selection(parser: argparse.ArgumentParser) -> None:
+    """``--current | --eras | --all``, one of them."""
+    _selection(parser, flags.current, flags.eras, flags.all_, required=True)
+
+
 def features_selection(parser: argparse.ArgumentParser) -> None:
     """``--current | --all | --statistics | --show``, one of them."""
     _selection(parser, flags.current, flags.all_, flags.statistics, flags.show, required=True)
