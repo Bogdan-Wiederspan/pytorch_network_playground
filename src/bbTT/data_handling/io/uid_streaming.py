@@ -21,6 +21,7 @@ def stream_events_by_uid(
     flush_threshold_rows: int = 1_000_000,
     jagged: Union[dict[str, tuple[str, int, float]], None] = None,
     prefix: Union[str, None] = None,
+    features_only: bool = False,
 ) -> dict[tuple[str, int], np.typing.ArrayLike]:
     """
     Load root or parquet files in *dataset_paths*, extract *columns* with applied *cut* on it.
@@ -35,6 +36,7 @@ def stream_events_by_uid(
         flush_threshold_rows (int, optional): Number of rows inside array before flush is started. Trade of between CPU and peak memory. Defaults to 1_000_000.
         jagged (dict[str, tuple[str, int, float]], optional): Columns to split from jagged branches, see ``load_files_and_convert_to_numpy``. Defaults to None.
         prefix (str, optional): Prefix of the four-vector branches of the evaluation masks, see ``load_files_and_convert_to_numpy``. Defaults to None.
+        features_only (bool, optional): Read no weights and build no evaluation masks, see ``load_files_and_convert_to_numpy``. Defaults to False.
 
     Returns:
         dict[tuple[str, int], np.typing.ArrayLike]: Dict of arrays where key is tuple of dataset name and id.
@@ -70,7 +72,9 @@ def stream_events_by_uid(
     num_events_per_pid = {}
     for dataset, files in dataset_paths.items():
         logger_inst.info(f"Start loading and conversion of files: {dataset}")
-        events_bucket, num_events_of_files = load_files_and_convert_to_numpy(files, branches=columns, cut=cut, jagged=jagged, prefix=prefix)
+        events_bucket, num_events_of_files = load_files_and_convert_to_numpy(
+            files, branches=columns, cut=cut, jagged=jagged, prefix=prefix, features_only=features_only
+        )
         num_events_per_dataset[dataset] = num_events_of_files
         for events in events_bucket:
             for pid, p_array in group_by_process_id(events):

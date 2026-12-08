@@ -87,6 +87,7 @@ def load_files_and_convert_to_numpy(
     cut: Union[list[str], str, None] = None,
     jagged: Union[dict[str, tuple[str, int, float]], None] = None,
     prefix: Union[str, None] = None,
+    features_only: bool = False,
 ) -> tuple[list[np.ndarray], list[tuple[str, int, int]]]:
     """
     Load all files in *files_path* and return one structured numpy array per file.
@@ -104,10 +105,15 @@ def load_files_and_convert_to_numpy(
             Such columns may be listed in *branches*, the branch itself is read instead. Defaults to None.
         prefix (str, optional): Prefix of the four-vector branches used for the evaluation masks, ex. "reg_dnn_moe".
             If None it is guessed from the first entry of *branches*. Defaults to None.
+        features_only (bool, optional): Read only *branches*, the event number and the process id. The weights and
+            the evaluation masks are not read and not built, which is about half of the work.
+            Used when columns are added to a cache that already holds weights and masks. Defaults to False.
 
     Returns:
         tuple[list[np.ndarray], list[tuple[str, int, int]]]: Per file the selected events as structured array,
             and per file (path, number of events in file, number of events after cut).
+            The array holds *branches*, "event" and "process_id", and without *features_only* also
+            "normalization_weight", "combined_weight" and the four mask fields.
 
     Raises:
         ValueError: If a file has a suffix without reader.
@@ -116,17 +122,22 @@ def load_files_and_convert_to_numpy(
     meta_fields = {
         "process_id",  # filtering of sub-phase spaces
         "event",  # event number used for k-fold splitting
-        "normalization_weight",  # oversampling weight that defines the fraction within batch
     }
 
-    # columns necessary for evaluation masks, the era specific b-tag score is added per file below
-    # HINT: the guess only works if the first branch is a prefixed feature, pass *prefix* when only single columns are read
-    suffix = prefix or ("res_dnn_pnet" if branches[0].startswith("res_dnn_pnet") else "reg_dnn_moe")
-    mask_fields = (
-        [f"{suffix}_vis_tau{num}_{kin}" for num in ("1", "2") for kin in ("px", "py", "pz", "e")]
-        + ["HHBJet_mass"]
-        + [f"{suffix}_bjet{num}_{kin}" for num in ("1", "2") for kin in ("px", "py", "pz", "e")]
-    )
+    # the branches below are only needed for the weights and the evaluation masks
+    # with *features_only* they are not read, ex. 18 mask branches and 15 weights for one new feature
+    mask_fields = []
+    if not features_only:
+        meta_fields.add("normalization_weight")  # oversampling weight that defines the fraction within batch
+
+        # columns necessary for evaluation masks, the era specific b-tag score is added per file below
+        # HINT: the guess only works if the first branch is a prefixed feature, pass *prefix* when only single columns are read
+        suffix = prefix or ("res_dnn_pnet" if branches[0].startswith("res_dnn_pnet") else "reg_dnn_moe")
+        mask_fields = (
+            [f"{suffix}_vis_tau{num}_{kin}" for num in ("1", "2") for kin in ("px", "py", "pz", "e")]
+            + ["HHBJet_mass"]
+            + [f"{suffix}_bjet{num}_{kin}" for num in ("1", "2") for kin in ("px", "py", "pz", "e")]
+        )
 
     # training and evaluation phase space are not the same
     # a transfer weight can be calculated using the product of these weights
@@ -170,10 +181,9 @@ def load_files_and_convert_to_numpy(
         # e.x. muon_id_weight does not exist in dy datasets
         events = READERS[file_suffix](
             file_path,
-            required=all_branches.union({era.btag_score_branch}),
-            optional=set(era.transfer_weights),
+            required=all_branches if features_only else all_branches.union({era.btag_score_branch}),
+            optional=set() if features_only else set(era.transfer_weights),
         )
-        weights_in_current_file = set(events.fields).intersection(era.transfer_weights)
         num_entries = len(events)
 
         # --- cut ---
@@ -194,30 +204,32 @@ def load_files_and_convert_to_numpy(
             padded = ak.pad_none(events[branch], index + 1, axis=1)
             events[column] = ak.fill_none(padded[:, index], fill)
 
-        # calculate_monte_carlo_weight
-        # this weight combines all corrections, but also over-sampling of mc generator
-        combined_weight = events["normalization_weight"]
+        # fields that are created here, next to the branches that were read
+        created_fields = set()
+        if not features_only:
+            # calculate_monte_carlo_weight
+            # this weight combines all corrections, but also over-sampling of mc generator
+            combined_weight = events["normalization_weight"]
 
-        # sorted, so the weights are multiplied in the same order in every run
-        # HINT: a set of strings has another order in every python process, the product then differs in the last float digits
-        for w in sorted(weights_in_current_file):
-             combined_weight = combined_weight * events[w]
-        events["combined_weight"] = combined_weight
+            # sorted, so the weights are multiplied in the same order in every run
+            # HINT: a set of strings has another order in every python process, the product then differs in the last float digits
+            for w in sorted(set(events.fields).intersection(era.transfer_weights)):
+                combined_weight = combined_weight * events[w]
+            events["combined_weight"] = combined_weight
 
-        # calculate evaluation phase space mask
-        di_tau_mask, di_bjet_mask, at_least1_btag_mask, at_least2_btag_mask = res1b_and_res2b_phase_space_mask(
-            events=events, era=era, suffix=suffix
-        )
+            # calculate evaluation phase space mask
+            di_tau_mask, di_bjet_mask, at_least1_btag_mask, at_least2_btag_mask = res1b_and_res2b_phase_space_mask(
+                events=events, era=era, suffix=suffix
+            )
 
-        events["at_least_1_bjet_mask"] = at_least1_btag_mask
-        events["at_least_2_bjet_mask"] = at_least2_btag_mask
-        events["di_tau_mask"] = di_tau_mask
-        events["di_bjet_mask"] = di_bjet_mask
+            events["at_least_1_bjet_mask"] = at_least1_btag_mask
+            events["at_least_2_bjet_mask"] = at_least2_btag_mask
+            events["di_tau_mask"] = di_tau_mask
+            events["di_bjet_mask"] = di_bjet_mask
+            created_fields = {"combined_weight", "at_least_1_bjet_mask", "at_least_2_bjet_mask", "di_tau_mask", "di_bjet_mask"}
 
         # drop inputs, and keep only artifacts and results
-        keep = (
-            set(branches).union(meta_fields).union({"combined_weight", "at_least_1_bjet_mask", "at_least_2_bjet_mask", "di_tau_mask", "di_bjet_mask"})
-        )
+        keep = set(branches).union(meta_fields, created_fields)
 
         events_np = events[list(keep)].to_numpy()
         del events
