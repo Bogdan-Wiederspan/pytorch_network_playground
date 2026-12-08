@@ -11,6 +11,7 @@
 #   3. create the storage directories if CREATE_DIR=1
 #   4. activate the virtualenv ${VENV_ROOT}/${ML_ENV}
 #   5. put the command line tools in bin/ on PATH (bbtt-*)
+#   6. load the tab completion of the tools (generated into .setup/completion.bash)
 
 # this file modifies the calling shell, so it only works when sourced
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
@@ -101,6 +102,39 @@ activate_venv() {
 }
 
 
+setup_completion() {
+    # Loads the tab completion of the bbtt-* tools and generates it first when it is missing or outdated.
+    #
+    # Returns:
+    #   0 if the completion is loaded, 1 if it could not be generated.
+    local completion="${DNN_ROOT}/.setup/completion.bash"
+    local parser_dirs=("${DNN_ROOT}/src/bbTT/cli" "${DNN_ROOT}/src/bbTT/tools")
+
+    # ---- generate the completion, only when needed ----
+    # the completion is a snapshot of the parsers, shtab writes it once and TAB never starts python
+    # so it is outdated as soon as a flag or tool changes
+    # find prints the first parser file that is newer than the snapshot, no output means up to date
+    # HINT: values that come from other modules are not seen, ex. the eras in --eras
+    # after such a change delete .setup/completion.bash and source setup.sh again
+    if [[ ! -f "${completion}" || -n "$(find "${parser_dirs[@]}" -name '*.py' -newer "${completion}" -print -quit)" ]]; then
+        # tool_parsers is what bbtt-help lists, so both always know the same tools
+        # each tool sets its own prog, shtab names the bash functions after it, ex. _shtab_bbtt_train
+        # write to a temporary file first, a failed run would otherwise leave an empty file that looks up to date
+        if python -c 'import shtab; from bbTT.tools.help import tool_parsers; print("\n".join(shtab.complete(parser, shell="bash") for parser in tool_parsers().values()))' > "${completion}.tmp"; then
+            mv "${completion}.tmp" "${completion}"
+        else
+            rm -f "${completion}.tmp"
+            echo "[WARNING] Could not generate the tab completion, the tools work without it" >&2
+            return 1
+        fi
+    fi
+
+    # ---- load the completion ----
+    source "${completion}"
+    return 0
+}
+
+
 finish_setup() {
     # Marks the setup as complete and shows the environment name in the prompt.
     export SETUP_COMPLETE=1
@@ -115,7 +149,12 @@ setup() {
     #   $1 (str, optional): system to set up for, naf or maxwell. Defaults to hostname detection.
 
     if [[ -n "${SETUP_COMPLETE}" ]]; then
-        echo "Setup already completed. Skipping."
+        # shell functions and tab completion are not passed on to a child shell, exported variables are
+        # ex. tmux started after the setup has PATH and the virtualenv, but no pdb_on and no completion
+        # so load these two again, everything else is skipped
+        source "${DNN_ROOT}/.setup/pdb.sh"
+        setup_completion
+        echo "Setup already completed. Reloaded shell functions and tab completion."
         return 0
     fi
 
@@ -143,6 +182,9 @@ setup() {
 
     # add command line tools (bin/bbtt-*) to path
     export PATH="${DNN_ROOT}/bin:${PATH}"
+
+    # tab completion of the tools, a failure only warns, the setup itself is still fine
+    setup_completion
 
     finish_setup
 }

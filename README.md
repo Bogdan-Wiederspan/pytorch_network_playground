@@ -65,6 +65,11 @@ source setup.sh naf
 This activates the virtualenv of the current system, creates missing storage directories and adds the CUDA
 libraries shipped with the pip packages (cudnn, nccl) to `LD_LIBRARY_PATH`, so training works even if the system
 CUDA installation does not match the torch wheel.
+
+It also loads the tab completion of the `bbtt-*` tools: `bbtt-train --<TAB>` lists the flags, fixed choices are
+completed too. The completion is generated with `shtab` into `.setup/completion.bash` and renewed by `setup.sh`
+whenever a file in `src/bbTT/cli` or `src/bbTT/tools` changed. In a child shell (e.g. `tmux` started after the
+setup) run `source setup.sh` again to get the completion and `pdb_on` back.
 ## What you can do
 
 The examples below show the minimal call for each script, `--help` lists all options.
