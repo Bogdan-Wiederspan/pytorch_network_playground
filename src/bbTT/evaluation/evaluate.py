@@ -2,6 +2,7 @@ from __future__ import annotations
 
 # standard imports
 import argparse
+import logging
 import sys
 from typing import Callable, Literal
 
@@ -14,6 +15,7 @@ from bbTT.checkpoint.paths import member_name, resolve_checkpoints
 
 # personal imports
 from bbTT.data_handling import io
+from bbTT.data_handling.io import era_merging
 from bbTT.data_handling.preprocessing import k_fold
 from bbTT.models.utils.append_layers import HEAD_CHOICE
 from bbTT.monitoring.logger.logger import get_logger
@@ -67,7 +69,7 @@ def evaluate_model_on_fold(
         model_inst (torch.nn.Module): Loaded model instance, that is used to evaluate the data.
         full_config (Literal[&quot;DataClass&quot;]): Dataclass containing all other configs, is also located in the checkpoint and describes the network when it was trained.
         fold (int): Fold the *events* belong to. Careful: Network should match the fold it was trained on, no check is performed.
-        evaluate_on (str): "test", "training" or "validation", the split the *events* hold. Only used for the log.
+        evaluate_on (str): "test", "training" or "validation", the split the *events* hold. Only used for the status line.
         head (HEAD_CHOICE, optional): Head of the model that is evaluated, see BaseModel.HEADS. Defaults to "probabilities".
         last_activation_fn (Literal["sigmoid", "softmax", "identity"], optional): Extra activation on top of the
             selected head, only allowed on the "logits" head. Defaults to "identity".
@@ -104,9 +106,14 @@ def evaluate_model_on_fold(
 
         # --- run model on the events ---
         dnn_scores = {fold: {}}
-        logger_inst.info(f"Evaluate {evaluate_on} data of fold {fold}")
 
-        for uid in events.keys():
+        # the status line counts events over all processes, the processes differ too much in size to count them
+        # ex. ("dy", 51718) has 1.3 million events, ("dy", 51695) has 13
+        num_events = sum(len(columns["event_id"]) for columns in events.values())
+        num_done = 0
+        next_status = 0
+
+        for process_idx, uid in enumerate(events.keys(), start=1):
             total_n = len(events[uid]["event_id"])
 
             # the binned head carries a leading bin axis, so the output shape is fixed after the first batch
@@ -126,6 +133,21 @@ def evaluate_model_on_fold(
                     out_shape = (*scores.shape[:-2], total_n, num_targets)
                     uid_scores = torch.empty(out_shape, dtype=torch.float32)
                 uid_scores[..., start_idx:end_idx, :] = scores.detach().cpu()
+
+                # status line, written about every percent, it overwrites itself in the terminal
+                # when a process is done its line is closed and stays, so the log shows the events of every process
+                # the fields have a fixed width, a shorter line would leave the end of the longer one behind
+                num_done += end_idx - start_idx
+                process_done = end_idx == total_n
+                if num_done >= next_status or process_done:
+                    next_status = num_done + num_events / 100
+                    width = len(str(num_events))
+                    logger_inst.info_progress(
+                        f"{evaluate_on}: process {process_idx:>{len(str(len(events)))}}/{len(events)} {str(uid):<16} | "
+                        f"events {end_idx:>{width}}/{total_n:<{width}} | "
+                        f"all {num_done:>{width}}/{num_events} ({num_done / num_events:4.0%})",
+                        end_line=process_done,
+                    )
 
             # the scores are in the order of the events, the columns are added next to them
             dnn_scores[fold][uid] = {"scores": uid_scores}
@@ -160,11 +182,17 @@ def run(args: argparse.Namespace) -> int:
     DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
     logger_inst.info(f"DEVICE: {DEVICE}")
 
+    # the loaders log one line per merged process, ex. "Merged ('dy', 51718): 1314417 events from 1 parts"
+    # that is too much here, so their logger only shows info and above
+    era_merging.logger_inst.setLevel(logging.INFO)
+
     # only the folds that are evaluated are loaded, and they are kept as long as the next checkpoint needs the same data
     # ex. the seeds of one fold share their events, the next fold loads its own
     loaded_events = {}
     loaded_for = None
-    for source in sources:
+    for member_idx, source in enumerate(sources, start=1):
+        logger_inst.info(f"\n===== member {member_idx}/{len(sources)}: {source.path.name} =====")
+
         # every member is evaluated by its own checkpoint, fold and seed are the ones the checkpoint was trained with
         model_inst, full_config, fold, seed = rebuild_checkpoint_information(source)
         # is part of the name so everybody nows which data was used to train the network
@@ -187,9 +215,13 @@ def run(args: argparse.Namespace) -> int:
             loaded_for = needed_for
 
         # ---- load the splits that are not loaded yet ----
+        if not set(args.evaluate_on) - set(loaded_events):
+            logger_inst.info(f"data of fold {fold} is still loaded")
         if "test" in args.evaluate_on and "test" not in loaded_events:
+            logger_inst.info(f"\n----- load test data of fold {fold} -----")
             loaded_events["test"] = io.load_test_events(full_config.dataset_config, fold_split_coordinator)
         if {"training", "validation"} & (set(args.evaluate_on) - set(loaded_events)):
+            logger_inst.info(f"\n----- load training and validation data of fold {fold} -----")
             # training and validation come out of the same files, so they are loaded together
             split_events = io.load_split_events(full_config.dataset_config, fold_split_coordinator)
             for split in ("training", "validation"):
@@ -201,7 +233,8 @@ def run(args: argparse.Namespace) -> int:
         # same name for a training name and for its file: <name>_fold<k>_seed<s>
         model_name = member_name(source.name, fold, seed)
         # evaluate data on each part separate and then flush scores
-        for evaluate_on in args.evaluate_on:
+        for split_idx, evaluate_on in enumerate(args.evaluate_on, start=1):
+            logger_inst.info(f"\n----- evaluate {evaluate_on} ({split_idx}/{len(args.evaluate_on)}) -----")
             # the name says: on which data, which model, evaluated on which split; -s_dst only chooses the directory
             path = save_dir / f"{used_data_hash}_{model_name}_{evaluate_on}.pt"
 
