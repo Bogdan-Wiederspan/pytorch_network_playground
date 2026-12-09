@@ -106,8 +106,11 @@ class BatchSizeAllocator:
         pids = list(weights_by_pid.keys())
 
         # for oversampling certain processes raw weights are scaled
+        # float64 for the same reason as the sums in WeightAggregator:
+        # the relative weights below are part of the fingerprint of the statistics file,
+        # so they must come out the same on every machine
         raw_weights = torch.tensor(
-            [weights_by_pid[pid] * sub_sample_ratio.get(pid, 1) for pid in pids], dtype=torch.float32
+            [weights_by_pid[pid] * sub_sample_ratio.get(pid, 1) for pid in pids], dtype=torch.float64
         )
         total_weight = raw_weights.sum()
 
@@ -118,7 +121,8 @@ class BatchSizeAllocator:
         pre_relative_pid_contribution = {pid: (w / total_weight * sample_ratio_for_type).item() for pid, w in zip(pids, raw_weights)}
 
         # normalize by total weights ensures consistent process family number
-        exact = sub_batch_size * raw_weights / total_weight
+        # back to float32, the rounding strategies get the dtype they always got
+        exact = (sub_batch_size * raw_weights / total_weight).to(torch.float32)
         counts = self.rounding.round(exact)
         expected_counts = self.rounding.expected(exact)
 

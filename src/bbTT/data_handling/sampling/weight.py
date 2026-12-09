@@ -57,18 +57,31 @@ class WeightAggregator:
         for uid in uids:
             sums = {}
             for kind, column in (("normalization", "normalization_weights"), ("product", "product_of_weights")):
-                whole_sum, evaluation_sum = torch.tensor(0.0), torch.tensor(0.0)
+                # ---- sum the weights of the process in float64 ----
+                # these sums decide the relative weights of the processes,
+                # and the relative weights are part of the fingerprint of the statistics file
+                # (see FeatureStatisticCache.build_fingerprint).
+                # A float32 sum over many events depends on the order of the additions.
+                # torch splits a sum by the number of threads and the cpu type, so the order differs per machine.
+                # Two worker nodes then got sums that differ in the last bit,
+                # ex. relative weight 0.1400229 vs 0.14002292,
+                # and every worker wrote its own statistics file for the same fold.
+                # In float64 the order only matters at about 1e-15, far below what float32 can hold.
+                whole_sum = torch.tensor(0.0, dtype=torch.float64)
+                evaluation_sum = torch.tensor(0.0, dtype=torch.float64)
                 for phase, events in phase_events.items():
                     # a missing phase counts as zero
-                    phase_sum = torch.tensor(0.0)
+                    phase_sum = torch.tensor(0.0, dtype=torch.float64)
                     if uid in events:
                         weight = events[uid][column]
-                        phase_sum = weight.sum()
-                        evaluation_sum = evaluation_sum + weight[events[uid]["evaluation_mask"]].sum()
-                    sums[f"{kind}_{phase}_sum"] = phase_sum
+                        phase_sum = weight.sum(dtype=torch.float64)
+                        evaluation_sum = evaluation_sum + weight[events[uid]["evaluation_mask"]].sum(dtype=torch.float64)
+                    # HINT: cast back only at the very end, whole_sum below still adds the float64 value
+                    # the stored sums stay float32 like before, so nothing downstream changes its dtype
+                    sums[f"{kind}_{phase}_sum"] = phase_sum.to(torch.float32)
                     whole_sum = whole_sum + phase_sum
-                sums[f"{kind}_whole_sum"] = whole_sum
-                sums[f"{kind}_evaluation_sum"] = evaluation_sum
+                sums[f"{kind}_whole_sum"] = whole_sum.to(torch.float32)
+                sums[f"{kind}_evaluation_sum"] = evaluation_sum.to(torch.float32)
             weights[uid] = WeightStatistics(**sums)
         return weights
 
