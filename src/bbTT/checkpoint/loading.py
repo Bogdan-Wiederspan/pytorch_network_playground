@@ -14,7 +14,7 @@ from bbTT.utils.utils import CPU_DEVICE
 
 def load_checkpoint(path: pathlib.Path) -> dict[str, Any]:
     """
-    Load a checkpoint written by ``CheckPoint.create_checkpoint``. Since the checkpoint holds only data,
+    Load a checkpoint written by ``CheckPoint.update``. Since the checkpoint holds only data,
     ``weights_only=True`` is enforced: a checkpoint that needs code objects to unpickle is rejected.
 
     Args:

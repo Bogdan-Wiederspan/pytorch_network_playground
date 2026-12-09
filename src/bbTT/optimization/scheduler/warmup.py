@@ -126,7 +126,7 @@ class WarmupScheduler:
         Call once per validation. Only a metric-driven main scheduler outside the warm-up is stepped.
 
         Args:
-            metric (float): Metric the main scheduler judges, e.g. the confirmed best validation loss.
+            metric (float): Metric the main scheduler judges, e.g. the best validation loss.
 
         Returns:
             bool: Whether the main scheduler was stepped.

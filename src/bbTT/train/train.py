@@ -107,7 +107,10 @@ def run_training_loop(
         # ----
         #### Evaluation of training and validation data, logging and checkpointing
         # ----
-        evaluation_condition = current_iteration % record_config.validation_interval == 0
+        # the last iteration is always evaluated, so the final state has a loss and can become the best checkpoint
+        # ex. interval 500 and 20000 iterations: without it the last validation is at 19500, the training ends at 19999
+        is_last_iteration = current_iteration == full_config.training_config.max_train_iteration - 1
+        evaluation_condition = current_iteration % record_config.validation_interval == 0 or is_last_iteration
         if not evaluation_condition:
             continue
 
@@ -169,7 +172,7 @@ def run_training_loop(
             tensorboard_writer.log_scalar("Loss", eval_v_loss, step=current_iteration, mode="validation")
 
         # --- checkpoint criteria checks and saving ---
-        is_checkpoint_written = training_components.checkpoint_inst.update(
+        written_checkpoints = training_components.checkpoint_inst.update(
             loss=eval_v_loss,
             model=training_components.model_inst,
             optimizer=training_components.optimizer_inst,
@@ -177,13 +180,13 @@ def run_training_loop(
             current_iteration=current_iteration,
             full_config=full_config,
         )
-        if is_checkpoint_written:
-            # with confirmation enabled the written state may be the candidate from the previous
-            # validation, so take iteration and loss from what was actually written, not from this step
+        # only the best checkpoint goes into the history, the last one is written at every validation anyway
+        best_checkpoint_path = training_components.checkpoint_inst.save_path(last=False)
+        if best_checkpoint_path in written_checkpoints:
             reporter_inst.record_checkpoint(
-                name=training_components.checkpoint_inst.save_path.stem,
-                iteration=training_components.checkpoint_inst.last_checkpoint["iteration"],
-                loss=training_components.checkpoint_inst.best_loss,
+                name=best_checkpoint_path.stem,
+                iteration=current_iteration,
+                loss=eval_v_loss,
                 step=current_iteration,
             )
 
@@ -231,6 +234,7 @@ def train(
     overrides: Sequence[str] = (),
     folds: Sequence[int] | None = None,
     seeds: Sequence[int] | None = None,
+    last_checkpoint: bool = False,
     ) -> None:
     """
     Train the members of a training one after another. A member is one pair of fold and seed, the members are
@@ -259,6 +263,8 @@ def train(
             training name given as *resume*, at most one.
         seeds (Sequence[int] | None): Seeds to train, None for ``DEFAULT_SEEDS``. On a resume the seed of the
             training name given as *resume*, at most one; a training name needs it, a checkpoint file brings its own.
+        last_checkpoint (bool): On a resume of a training name, continue from the checkpoint of its last
+            validation instead of its best one.
 
     Raises:
         ValueError: If a fresh training has no *save_model_name*, an override is invalid, a fold does not
@@ -280,6 +286,7 @@ def train(
             overrides=parsed_overrides,
             fold=None if folds is None else folds[0],
             seed=None if seeds is None else seeds[0],
+            last=last_checkpoint,
         )
         full_config = resume_state.full_config
         # the resume writes next to the original checkpoint, never over it
@@ -429,6 +436,7 @@ def run(args: argparse.Namespace) -> int:
         overrides=args.overrides,
         folds=args.fold,
         seeds=args.seed,
+        last_checkpoint=args.last_checkpoint,
     )
     return 0
 

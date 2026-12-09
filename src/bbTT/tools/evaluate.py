@@ -20,6 +20,7 @@ def build_parser() -> argparse.ArgumentParser:
             "examples:\n"
             "  bbtt-evaluate -c_src my_first_run --fold 0,1,2 --seed 100 -bs 4096              # training name, into ${EVALUATION_DIR}\n"
             "  bbtt-evaluate -c_src my_first_run_fold0_seed100.pt -bs 4096 -s_dst lr_scan      # one file, into ${EVALUATION_DIR}/lr_scan\n"
+            "  bbtt-evaluate -c_src my_first_run --fold 0 --seed 100 --last_checkpoint -bs 4096  # the last validation instead of the best\n"
             "  bbtt-evaluate -c_src /abs/dir/my_first_run_fold0_seed100.pt -bs 4096 -s_dst /abs/dir -e test,validation"
         ),
     ).parser

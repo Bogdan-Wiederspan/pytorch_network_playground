@@ -99,6 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
             "examples:\n"
             "  bbtt-export -c_src my_first_run --fold 0,1 --seed 100     # training name, one export per fold and seed\n"
             "  bbtt-export -c_src my_first_run_fold0_seed100.pt          # one checkpoint file\n"
+            "  bbtt-export -c_src my_first_run --fold 0 --seed 100 --last_checkpoint   # the last validation: ..._seed100_last.pt2\n"
             "with --ensemble one export per fold, the mean of the 'probabilities' over the seeds:\n"
             "${MODELS_DIR}/<name>_fold<k>_seeds<a>-<b>-....pt2\n"
             "  bbtt-export -c_src my_first_run --fold 0,1 --seed 0,1,2 --ensemble   # ..._fold0_seeds0-1-2.pt2, ..._fold1_seeds0-1-2.pt2"

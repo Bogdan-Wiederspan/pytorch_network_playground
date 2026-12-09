@@ -14,6 +14,7 @@ from bbTT.checkpoint.paths import (
     CheckpointSource,
     checkpoint_fold,
     checkpoint_seed,
+    is_last_checkpoint,
     resolve_checkpoints,
 )
 from bbTT.cli import ParserBuilder
@@ -138,9 +139,9 @@ def training_summary(path: pathlib.Path, checkpoint: dict[str, Any], fold: int, 
         "fold": fold,
         "seed": seed,
         "iteration": checkpoint["iteration"],
+        "kind": "last validation" if is_last_checkpoint(path) else "best",
         "loss (written)": checkpoint["loss"],
-        "best loss (confirmed)": state.get("best_loss", MISSING),
-        "no improvement count": state.get("no_improvement_count", MISSING),
+        "best loss": state.get("best_loss", MISSING),
         "loss_fn": config["loss_config"]["loss_fn"],
         "model": config["training_config"]["model_choice"],
         "eras": " ".join(config["dataset_config"]["eras"]),
@@ -208,6 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
             "examples:\n"
             "  bbtt-checkpoint-info --ls                         # the trainings that can be named with -c_src\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0 --seed 100\n"
+            "  bbtt-checkpoint-info -c_src my_run --fold 0 --seed 100 --last_checkpoint       # where the training stopped\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0,1 --seed 100 --optimizer\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0 --seed 100 --diff current\n"
             "  bbtt-checkpoint-info -c_src my_run --fold 0 --seed 100 --diff other_run:1      # fold 1, seed 100 of other_run\n"
@@ -296,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(str(error))
     # the checkpoint is named like for export/evaluate: a training name with one file per fold and seed, or a file
     try:
-        for index, source in enumerate(resolve_checkpoints(args.path, args.fold, args.seed)):
+        for index, source in enumerate(resolve_checkpoints(args.path, args.fold, args.seed, last=args.last_checkpoint)):
             if index:
                 print()
             report(source, args)

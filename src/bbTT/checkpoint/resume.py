@@ -57,13 +57,13 @@ class ResumeState:
     Everything a resumed training needs that a fresh training does not.
 
     Args:
-        checkpoint (dict[str, Any]): Loaded checkpoint, see CheckPoint._snapshot for its keys.
+        checkpoint (dict[str, Any]): Loaded checkpoint, see CheckPoint.update for its keys.
         full_config (FullConfig): Checkpoint config with the requested overrides applied.
         fold (int): Fold the checkpoint was trained on, the only fold the resume trains.
         seed (int): Seed the checkpoint was trained with, the only seed the resume trains.
         start_iteration (int): First iteration of the resumed loop.
         tag (str): Short hash of the overrides, suffix for checkpoint and tensorboard names of the resume.
-        keep_checkpoint_criteria (bool): Whether best loss and counters of the checkpoint still apply.
+        keep_checkpoint_criteria (bool): Whether the best loss of the checkpoint still applies.
         checkpoint_base_name (str): Name the resumed checkpoint was written under, without the "_fold<k>_seed<s>" suffix.
     """
 
@@ -357,8 +357,16 @@ def merge_config(base: FullConfig, current: FullConfig, overrides: Sequence[Over
     apply_overrides(merged, overrides, current=current)
 
     # an override of a parent can still change a protected value underneath it
+    # ex. "training_config" as a whole also sets training_config.split_seed
+    # only a protected value below an overridden parent is compared, nothing else can have changed
+    # HINT: comparing all of them fails. model_building_config holds the standardization tensors,
+    # and "!=" on two tensors gives a tensor, not one bool
+    overridden = [_split_path(override.path) for override in overrides]
     for protected, reason in PROTECTED_OVERRIDES.items():
         segments = _split_path(protected)
+        # paths equal to or below a protected one were rejected above, so a match here is a real parent
+        if not any(segments[: len(parent)] == parent for parent in overridden):
+            continue
         if getattr(_resolve_parent(merged, segments), segments[-1]) != getattr(_resolve_parent(base, segments), segments[-1]):
             raise ValueError(f"overrides change '{protected}', which is not allowed: {reason}")
     return merged
@@ -454,6 +462,7 @@ def load_resume_state(
     overrides: Sequence[Override] = (),
     fold: int | None = None,
     seed: int | None = None,
+    last: bool = False,
 ) -> ResumeState:
     """
     Load a checkpoint and prepare the config of the resumed training.
@@ -470,6 +479,8 @@ def load_resume_state(
             file the fold is read from the checkpoint.
         seed (int | None): Seed of the training name to resume, required for a training name. For a checkpoint
             file the seed is read from the checkpoint.
+        last (bool): For a training name, continue from the checkpoint of its last validation instead of its
+            best one. A checkpoint file is the one it is.
 
     Returns:
         ResumeState: Checkpoint, merged config, fold, seed, start iteration and naming tag.
@@ -477,7 +488,9 @@ def load_resume_state(
     from bbTT.checkpoint.loading import load_checkpoint, rebuild_full_config
 
     # a resume continues exactly one member, so the value resolves to exactly one file
-    (source,) = resolve_checkpoints(checkpoint_name, None if fold is None else [fold], None if seed is None else [seed])
+    (source,) = resolve_checkpoints(
+        checkpoint_name, None if fold is None else [fold], None if seed is None else [seed], last=last
+    )
     checkpoint = load_checkpoint(source.path)
     fold = checkpoint_fold(checkpoint, source)
     seed = checkpoint_seed(checkpoint, source)
@@ -488,7 +501,7 @@ def load_resume_state(
 
     keep_criteria = not loss_changed(overrides)
     if not keep_criteria:
-        logger_inst.i_info("Resume with changed loss: checkpoint criteria (best loss, patience) start fresh")
+        logger_inst.i_info("Resume with changed loss: checkpoint criteria (best loss) start fresh")
 
     logger_inst.i_info(f"Resume from {source.path.name}: fold {fold}, seed {seed}, iteration {checkpoint['iteration']}")
 
@@ -509,8 +522,8 @@ def restore_training_state(components: TrainingComponents, resume_state: ResumeS
     Load the checkpoint into freshly built components.
 
     Model, optimizer and scheduler get their state dicts. The CheckPoint gets the loaded checkpoint as
-    `last_checkpoint`, so the scheduler handler can roll back to it after a learning rate drop, and its
-    criteria (best loss, patience counter) when they still apply.
+    `best_checkpoint`, so the scheduler handler can roll back to it after a learning rate drop, and its
+    criteria (best loss) when they still apply.
 
     Args:
         components (TrainingComponents): Components built from the merged config, see setup.build_training_components.
@@ -526,7 +539,9 @@ def restore_training_state(components: TrainingComponents, resume_state: ResumeS
         components.scheduler_inst.load_state_dict(checkpoint["scheduler_state_dict"])
 
     checkpoint_inst = components.checkpoint_inst
-    checkpoint_inst.last_checkpoint = checkpoint
+    # HINT: a resume from a "last" file starts with a state that is not the best one
+    # it is still the only state in memory, so it is the rollback target until a new best is written
+    checkpoint_inst.best_checkpoint = checkpoint
     if resume_state.keep_checkpoint_criteria and "checkpoint_state_dict" in checkpoint:
         checkpoint_inst.load_state_dict(checkpoint["checkpoint_state_dict"])
 

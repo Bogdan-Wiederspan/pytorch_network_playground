@@ -7,6 +7,7 @@ import torch
 
 import bbTT.data_handling.sampling.sampler as sampler
 from bbTT.checkpoint.checkpoint import CheckPoint
+from bbTT.checkpoint.criteria import AlwaysCriterion, BestLossCriterion
 from bbTT.data_handling.io import load_split_events
 from bbTT.data_handling.preprocessing.k_fold import FoldAndSplitCoordinator
 from bbTT.data_handling.preprocessing.standardization import FeatureStatisticCache
@@ -55,7 +56,7 @@ class TrainingComponents:
         scheduler_inst (WarmupScheduler): Warm-up plus main scheduler bound to the optimizer.
         training_loss_inst (torch.nn.Module): Loss used for the optimization step.
         validation_loss_inst (torch.nn.Module): Loss used for the full passes.
-        checkpoint_inst (CheckPoint): Decides on and writes checkpoints from the validation loss.
+        checkpoint_inst (CheckPoint): Writes the checkpoints its criteria ask for, once per validation.
         scheduler_handler_inst (SchedulerHandler): Steps the scheduler and reloads the best state when needed.
         training_monitor_inst (TrainingMonitor): Captures tensors and gradients during the loops via hooks.
     """
@@ -177,16 +178,23 @@ def build_training_components(
         full_config=full_config, device=DEVICE, training_sampler=training_sampler
     )
     scheduler_inst = init_scheduler(full_config=full_config, optimizer_inst=optimizer_inst)
+    # checkpoint rules: a pair of "when to write" and "into which file" (True = the last file)
+    # the best checkpoint is always written, the last one can be switched off
+    best_loss_criterion_inst = BestLossCriterion(delta=full_config.record_config.checkpoint_delta)
+    checkpoint_rules = [(best_loss_criterion_inst, False)]
+    if full_config.record_config.checkpoint_write_last:
+        checkpoint_rules.append((AlwaysCriterion(), True))
     checkpoint_inst = CheckPoint(
         checkpoint_name=checkpoint_name,
         checkpoint_fold=current_fold,
         checkpoint_seed=current_seed,
-        patience=full_config.record_config.checkpoint_patience,
-        delta=full_config.record_config.checkpoint_delta,
-        confirm=full_config.record_config.checkpoint_confirm,
+        rules=checkpoint_rules,
     )
     scheduler_handler_inst = SchedulerHandler(
-        scheduler_inst=scheduler_inst, checkpoint_inst=checkpoint_inst, logger_inst=logger_inst
+        scheduler_inst=scheduler_inst,
+        checkpoint_inst=checkpoint_inst,
+        best_loss_criterion_inst=best_loss_criterion_inst,
+        logger_inst=logger_inst,
     )
 
     training_monitor_inst = TrainingMonitor(to_cpu=True, non_blocking=True)

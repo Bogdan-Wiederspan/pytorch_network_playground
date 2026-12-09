@@ -185,7 +185,7 @@ class EvaluationReporter:
 
         Args:
             name (str): File stem of the checkpoint, see CheckPoint.save_path.
-            iteration (int): Iteration whose state was written; can differ from `step` with confirmation enabled.
+            iteration (int): Iteration whose state was written.
             loss (float): Validation loss of the written state.
             step (int): Current training iteration, used as tensorboard step of the text entry.
         """
@@ -196,7 +196,7 @@ class EvaluationReporter:
             text=self.checkpoint_history_inst.to_markdown(),
             step=step,
         )
-        # the point sits at the iteration the loss belongs to, not at the step the checkpoint was confirmed
+        # the point sits at the iteration the loss belongs to
         self.tensorboard_writer.log_scalar("Loss_checkpoint", loss, step=iteration, mode="validation")
 
     def report_model_state(self, model_evaluation_state: dict[str, Any], global_step: int) -> None:

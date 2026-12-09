@@ -61,7 +61,7 @@ def checkpoint_src(target: Target) -> None:
         help=(
             "Checkpoint(s) to load. A training name (--save_model_name) stands for "
             "${MODELS_DIR}/<name>_fold<k>_seed<s>.pt, one file per pair of --fold and --seed. A value ending in "
-            ".pt is one checkpoint file, relative to ${MODELS_DIR} or absolute."
+            ".pt is one checkpoint file, relative to ${MODELS_DIR} or absolute. See --last_checkpoint."
         ),
     )
 
@@ -201,6 +201,18 @@ def head(target: Target) -> None:
     )
 
 
+def last_checkpoint(target: Target) -> None:
+    target.add_argument(
+        "--last_checkpoint",
+        action="store_true",
+        help=(
+            "Load the checkpoint of the last validation (<name>_fold<k>_seed<s>_last.pt) of a training name instead "
+            "of the best one. What is derived from it (export, scores) carries '_last' in its name as well. A "
+            "checkpoint file is the one it is, the flag is reported and ignored. (default: best checkpoint)"
+        ),
+    )
+
+
 def ls(target: Target) -> None:
     target.add_argument("--ls", action="store_true", help="Quick overview, one line per entry.")
 
@@ -325,7 +337,8 @@ def resume(target: Target) -> None:
         help=(
             "Continue a training from this checkpoint: a training name plus --fold and --seed, or a file ending "
             "in .pt (relative to MODELS_DIR or absolute), like -c_src. Only the fold and seed of the "
-            "checkpoint are trained. The checkpoint config is used; see --override. (default: fresh training)"
+            "checkpoint are trained. The checkpoint config is used; see --override. With --last_checkpoint the "
+            "training continues where it stopped instead of at its best state. (default: fresh training)"
         ),
     )
 

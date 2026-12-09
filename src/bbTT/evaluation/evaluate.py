@@ -170,7 +170,7 @@ def run(args: argparse.Namespace) -> int:
         int: Exit code, 0 on success.
     """
     # one checkpoint file per pair of fold and seed of a training name, or the one given file
-    sources = resolve_checkpoints(args.path, args.fold, args.seed)
+    sources = resolve_checkpoints(args.path, args.fold, args.seed, last=args.last_checkpoint)
 
     # created before anything is loaded: a bad destination must not cost the whole evaluation
     save_dir = args.save_dst
@@ -230,8 +230,8 @@ def run(args: argparse.Namespace) -> int:
                     loaded_events[split] = split_events[split]
             del split_events
 
-        # same name for a training name and for its file: <name>_fold<k>_seed<s>
-        model_name = member_name(source.name, fold, seed)
+        # same name for a training name and for its file: <name>_fold<k>_seed<s>, or ..._last for the last checkpoint
+        model_name = member_name(source.name, fold, seed, source.last)
         # evaluate data on each part separate and then flush scores
         for split_idx, evaluate_on in enumerate(args.evaluate_on, start=1):
             logger_inst.info(f"\n----- evaluate {evaluate_on} ({split_idx}/{len(args.evaluate_on)}) -----")

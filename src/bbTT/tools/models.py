@@ -7,12 +7,20 @@ import pathlib
 
 import pandas as pd
 
-from bbTT.checkpoint.paths import CHECKPOINT_SUFFIX, EXPORT_SUFFIX, CheckpointSource, checkpoint_seed, split_checkpoint_name
+from bbTT.checkpoint.paths import (
+    CHECKPOINT_SUFFIX,
+    EXPORT_SUFFIX,
+    CheckpointSource,
+    checkpoint_seed,
+    is_last_checkpoint,
+    split_checkpoint_name,
+)
 from bbTT.cli import ParserBuilder
 from bbTT.tools import pruning, render, storage
 from bbTT.tools.checkpoint_info import flatten, load_checkpoint, stringify_keys
 
 KIND = "model"
+MISSING = "-"  # shown where a member has no best or no last checkpoint
 
 # column titles carry their "unit" in square brackets, like an axis label: the cells read as fold(seeds),
 # e.g. "0(1,2) 1(1,2)" are the folds 0 and 1 with the seeds 1 and 2 each, see members_of
@@ -48,23 +56,29 @@ def members_of(paths: list[pathlib.Path], suffix: str) -> str:
         str: Folds that have a file with this suffix, each with its seeds in brackets: ``0(100,101) 1(100)``.
         The export of an ensemble is listed after the seeds as ``ens`` plus its members: ``0(100,101,ens100-101)``.
         A fold without brackets is a file written before the seed was part of the name. ``-`` for none.
+        What comes from a "last" checkpoint has an ``L`` behind it: ``0(100,100L)`` is seed 100 with its best
+        and its last file.
     """
-    seeds_by_fold: dict[int, list[int]] = {}
-    ensembles_by_fold: dict[int, list[tuple[int, ...]]] = {}
+    seeds_by_fold: dict[int, list[tuple[int, bool]]] = {}
+    ensembles_by_fold: dict[int, list[tuple[tuple[int, ...], bool]]] = {}
     for path in paths:
         _, fold, seed = split_checkpoint_name(path)
         if path.suffix != suffix or fold is None:
             continue
         seeds = seeds_by_fold.setdefault(fold, [])
         ensembles = ensembles_by_fold.setdefault(fold, [])
+        # sorted as pair (seed, is last): the best file of a seed comes first, its last file right behind it
         if isinstance(seed, tuple):
-            ensembles.append(seed)
+            ensembles.append((seed, is_last_checkpoint(path)))
         elif seed is not None:
-            seeds.append(seed)
+            seeds.append((seed, is_last_checkpoint(path)))
     labels = []
     for fold, seeds in sorted(seeds_by_fold.items()):
-        entries = [str(seed) for seed in sorted(seeds)]
-        entries += ["ens" + "-".join(map(str, ensemble_seeds)) for ensemble_seeds in sorted(ensembles_by_fold[fold])]
+        entries = [f"{seed}{'L' if last else ''}" for seed, last in sorted(seeds)]
+        entries += [
+            "ens" + "-".join(map(str, ensemble_seeds)) + ("L" if last else "")
+            for ensemble_seeds, last in sorted(ensembles_by_fold[fold])
+        ]
         labels.append(f"{fold}({','.join(entries)})" if entries else str(fold))
     return " ".join(labels) or "-"
 
@@ -135,9 +149,12 @@ def results_table(models_dir: pathlib.Path, pattern: str) -> pd.DataFrame:
         pattern (str): Glob pattern on the training name, e.g. ``lrscan-*``; a bare name matches exactly.
 
     Returns:
-        pd.DataFrame: Index (name, fold, seed); columns ``iteration``, ``best_loss``, then one per differing config field.
+        pd.DataFrame: Index (name, fold, seed); columns ``iteration``, ``best_loss``, ``last_iteration``,
+        ``last_loss``, then one per differing config field. The first two come from the best checkpoint of a
+        member, the next two from its last checkpoint; ``-`` where a member lacks the file.
     """
     rows: dict[tuple[str, int, int], dict[str, object]] = {}
+    last_rows: dict[tuple[str, int, int], dict[str, object]] = {}
     configs: dict[tuple[str, int, int], dict[str, object]] = {}
     for name, paths in model_files(models_dir).items():
         if not fnmatch.fnmatchcase(name, pattern):
@@ -150,11 +167,25 @@ def results_table(models_dir: pathlib.Path, pattern: str) -> pd.DataFrame:
             # the checkpoint knows its seed, also one written before the seed was part of the name
             seed = checkpoint_seed(checkpoint, CheckpointSource(path=path, name=name, requested_folds=None, requested_seeds=None))
             key = (name, checkpoint.get("fold", fold), seed)
+            # best and last file of a member share one row and one config
+            configs[key] = flatten(stringify_keys(checkpoint["full_config"]))
+            if is_last_checkpoint(path):
+                last_rows[key] = {"last_iteration": checkpoint["iteration"], "last_loss": checkpoint["loss"]}
+                continue
             state = checkpoint.get("checkpoint_state_dict", {})
             rows[key] = {"iteration": checkpoint["iteration"], "best_loss": state.get("best_loss", checkpoint["loss"])}
-            configs[key] = flatten(stringify_keys(checkpoint["full_config"]))
-    if not rows:
-        return pd.DataFrame(columns=["iteration", "best_loss"], index=pd.MultiIndex.from_tuples([], names=["name", "fold", "seed"]))
+    if not configs:
+        return pd.DataFrame(
+            columns=["iteration", "best_loss", "last_iteration", "last_loss"],
+            index=pd.MultiIndex.from_tuples([], names=["name", "fold", "seed"]),
+        )
+
+    # one row per member, a member can lack one of its two files
+    # ex. an old training has no last file, a resume that never beat the best loss of its origin has no best file
+    for key in configs:
+        best = rows.get(key, {"iteration": MISSING, "best_loss": float("nan")})
+        last = last_rows.get(key, {"last_iteration": MISSING, "last_loss": float("nan")})
+        rows[key] = {**best, **last}
 
     # a field belongs to the table when at least two checkpoints disagree on it
     fields = sorted({field for config in configs.values() for field in config})
@@ -177,8 +208,9 @@ def build_parser() -> argparse.ArgumentParser:
         # the first line is what bbtt-help lists, keep it short
         description=(
             "List and prune the trainings in $MODELS_DIR, checkpoints and exports grouped by training name.\n\n"
-            "Checkpoints are <name>_fold<k>_seed<s>.pt, exports <name>_fold<k>_seed<s>.pt2. A quick overview (--ls), the prune view\n"
-            "(--prune), or the results of a scan (--results PATTERN): best loss per checkpoint next to the config fields\n"
+            "Checkpoints are <name>_fold<k>_seed<s>.pt (best) and ..._last.pt (last validation, shown as <s>L), exports <name>_fold<k>_seed<s>.pt2.\n"
+            "A quick overview (--ls), the prune view\n"
+            "(--prune), or the results of a scan (--results PATTERN): best and last loss per member next to the config fields\n"
             "that differ. A training is a candidate only when named with --names or older than --older-than; protected\n"
             "ones never. Deletion removes all folds, seeds and exports of the name."
         ),
@@ -224,7 +256,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.results:
             table = results_table(models_dir, args.results)
-            print(render.table(table, f"scan results of {args.results} in {models_dir}", formatters={"iteration": "{:_}".format, "best_loss": "{:.5f}".format}))
+            # an iteration is a number, or MISSING where the member lacks the file
+            format_iteration = lambda value: value if isinstance(value, str) else f"{value:_}"  # noqa: E731
+            formatters = {
+                "iteration": format_iteration,
+                "best_loss": "{:.5f}".format,
+                "last_iteration": format_iteration,
+                "last_loss": "{:.5f}".format,
+            }
+            print(render.table(table, f"scan results of {args.results} in {models_dir}", formatters=formatters))
             return 0
         table = prune_table(models_dir, protected, args.names, args.older_than)
         print(render.table(table.drop(columns="bytes"), f"trainings in {models_dir}", highlight=pruning.HIGHLIGHT))

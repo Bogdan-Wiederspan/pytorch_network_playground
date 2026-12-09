@@ -37,9 +37,10 @@ def member(parser: argparse.ArgumentParser) -> None:
 
 
 def load_checkpoint(parser: argparse.ArgumentParser) -> None:
-    """``-c_src``, ``--fold`` and ``--seed``: a pair of fold and seed names one file of a training."""
+    """``-c_src``, ``--fold``, ``--seed`` and ``--last_checkpoint``: one member of a training and which of its two checkpoints."""
     flags.checkpoint_src(parser)
     member(parser)
+    flags.last_checkpoint(parser)
 
 
 def checkpoint_naming(parser: argparse.ArgumentParser) -> None:

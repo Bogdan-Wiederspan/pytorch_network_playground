@@ -106,12 +106,16 @@ The checkpoint behaviour is set in `RecordConfig` (`src/bbTT/configs/record_conf
 | Option | Meaning |
 | --- | --- |
 | `validation_interval` | Iterations between two validation passes; checkpoints are judged once per validation. |
-| `checkpoint_confirm` | A new best validation loss is held as candidate and only written if the next validation also beats the previous best, so a single lucky spike does not become the checkpoint. |
 | `checkpoint_delta` | Minimum improvement of the validation loss to count as a new best. |
-| `checkpoint_patience` | Number of validations to skip after a written checkpoint before looking for a new best again. |
+| `checkpoint_write_last` | Also write the state of every validation to `<name>_fold<k>_seed<s>_last.pt`. |
 | `training_evaluation_interval` | The full pass over the training data is pure monitoring and costs ~4x a validation pass, so it only runs every n-th validation. |
 
-The scheduler (`ReduceLROnPlateau`) is fed the confirmed best loss of the checkpoint, so checkpoint and scheduler
+Every member has two checkpoints. `<name>_fold<k>_seed<s>.pt` is the best one: the state with the lowest validation
+loss. `<name>_fold<k>_seed<s>_last.pt` is the state of the last validation: where the training stopped. The last
+iteration of a training is always validated, so the final state is in the last file and can become the best one.
+When a checkpoint is written is decided by a criterion (`src/bbTT/checkpoint/criteria.py`), `CheckPoint` only writes.
+
+The scheduler (`ReduceLROnPlateau`) is fed the best loss of the checkpoint, so checkpoint and scheduler
 share one definition of "improvement".
 
 ### Resume a training
@@ -216,6 +220,11 @@ checkpoint); a differing `--fold` or `--seed` is reported and ignored. A trainin
 member is loaded must be said explicitly. Checkpoints written before the seed was part of the name
 (`<name>_fold<k>.pt`) are given as file. Dots in a training name are written as `p`
 (`weight_decay0.1` -> `weight_decay0p1`), when the checkpoint is written and when it is looked up.
+
+A training name stands for the best checkpoint of a member. With `--last_checkpoint` it stands for
+`<name>_fold<k>_seed<s>_last.pt`, the state of the last validation. Exports and scores made from it carry `_last`
+in their name too, so they do not overwrite the ones of the best checkpoint. A file is the one it is, the flag is
+reported and ignored. With `--resume` the flag continues a training where it stopped.
 
 ### Evaluate your model
 A trained model is saved in a checkpoint.
