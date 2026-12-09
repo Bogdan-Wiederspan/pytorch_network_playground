@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import os
 from typing import TYPE_CHECKING, Any, Iterator
 
 import torch
@@ -109,7 +110,8 @@ class FeatureStatisticCache(BaseCacher):
             "fingerprint": self.fingerprint,
         }
 
-        tmp_path = self.path.with_suffix(".json.tmp")
+        # unique per process: members of one training run side by side and may write the same statistics file
+        tmp_path = self.path.with_suffix(f".json.{os.getpid()}.tmp")
         tmp_path.write_text(json.dumps(content, indent=2))
         tmp_path.replace(self.path)
         logger_inst.info(f"Saved normalization statistics to {self.path}")
@@ -132,6 +134,10 @@ class FeatureStatisticCache(BaseCacher):
         return {
             "eras": list(self.config.eras),
             "features": list(self.features),
+            # both left the cache hash, the fold cache only stores columns
+            # ex. target_map {"hh": 0, "tt": 1, "dy": 2}, expected_embedding_inputs {"pair_type": [0, 1, 2]}
+            "target_map": dict(self.config.target_map),
+            "expected_embedding_inputs": self.config.expected_embedding_inputs,
             "padding": self.padding_dummy,
             "return_dummy": self.return_dummy,
             # only the chosen statistic and its own settings: the settings of the other statistics

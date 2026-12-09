@@ -366,34 +366,43 @@ def _format_intervals(intervals: list[tuple[float, float]]) -> str:
     return ", ".join(parts) if parts else "none"
 
 
-def load_signal_yields(dataset_config, process_type: str, pids: list[int]) -> dict[int, dict[str, float]]:
+def load_signal_yields(dataset_config, process_type: str, pids: list[int], k_fold: int) -> dict[int, dict[str, float]]:
     """
-    Sum the weights of the signal samples over all configured eras, read from the memory-mapped event cache.
+    Sum the weights of the signal samples over all configured eras and all folds, read from the memory-mapped
+    event cache.
+
+    Args:
+        dataset_config (DataConfig): Config of the cache.
+        process_type (str): Process type of the signal samples.
+        pids (list[int]): Process ids to sum.
+        k_fold (int): Number of folds of the cache (``training_config.k_fold``).
 
     Returns:
-        dict[int, dict[str, float]]: Process id -> {"events", "normalization", "product"} summed over eras.
+        dict[int, dict[str, float]]: Process id -> {"events", "normalization", "product"} summed over eras and folds.
 
     Raises:
-        FileNotFoundError: If an era is not cached for this config yet.
+        FileNotFoundError: If a fold of an era is not cached for this config yet.
     """
     from bbTT.data_handling.cache import DataCacher
 
     cache = DataCacher(config=dataset_config)
     sums = {pid: {"events": 0.0, "normalization": 0.0, "product": 0.0} for pid in pids}
     for era in dataset_config.ordered_eras:
-        if not cache.era_exists(era):
-            raise FileNotFoundError(
-                f"No event cache for era {era} at {cache.path}. Run a training with this config first (it builds the cache)."
-            )
-        events = cache.load_era(era)
-        for uid, columns in events.items():
-            if uid[0] != process_type or int(uid[1]) not in sums:
-                continue
-            entry = sums[int(uid[1])]
-            entry["events"] += len(columns["normalization_weights"])
-            entry["normalization"] += columns["normalization_weights"].double().sum().item()
-            entry["product"] += columns["product_of_weights"].double().sum().item()
-        del events
+        for fold in range(k_fold):
+            if not cache.fold_path(era, fold, k_fold).exists():
+                raise FileNotFoundError(
+                    f"No event cache for era {era}, fold {fold} at {cache.fold_path(era, fold, k_fold)}. "
+                    "Build the cache with this config first (bbtt-build-cache or a training)."
+                )
+            events = cache.load_fold(era, fold, k_fold)
+            for uid, columns in events.items():
+                if uid[0] != process_type or int(uid[1]) not in sums:
+                    continue
+                entry = sums[int(uid[1])]
+                entry["events"] += len(columns["normalization_weights"])
+                entry["normalization"] += columns["normalization_weights"].double().sum().item()
+                entry["product"] += columns["product_of_weights"].double().sum().item()
+            del events
     missing = [pid for pid, entry in sums.items() if entry["events"] == 0]
     if missing:
         raise KeyError(f"Signal process ids {missing} not found in the cache of eras {dataset_config.eras}")
@@ -443,7 +452,8 @@ def main(argv=None) -> int:
 
     from bbTT.configs.full_config import FullConfig
 
-    dataset_config = FullConfig().dataset_config
+    full_config = FullConfig()
+    dataset_config = full_config.dataset_config
     if set(dataset_config.physics_parameters) != {"kl"}:
         raise ValueError(f"Augmentation needs exactly the physics parameter 'kl', got {dataset_config.physics_parameter_names}")
     basis_kl = {int(pid): float(kl) for pid, kl in dataset_config.physics_parameters["kl"].items()}
@@ -455,7 +465,9 @@ def main(argv=None) -> int:
     if args.max_negative_share is None:
         args.max_negative_share = dataset_config.augmentation_max_negative_share
 
-    sums = load_signal_yields(dataset_config, dataset_config.physics_parameter_process_type, pids)
+    sums = load_signal_yields(
+        dataset_config, dataset_config.physics_parameter_process_type, pids, k_fold=full_config.training_config.k_fold,
+    )
     yields = {pid: sums[pid][args.weight] for pid in pids}
 
     # --- yields of the simulated samples ---

@@ -2,7 +2,7 @@ from typing import Union
 
 import numpy as np
 
-from bbTT.data_handling.io.root_reading import load_root_and_convert_to_numpy
+from bbTT.data_handling.io.file_reading import load_files_and_convert_to_numpy
 from bbTT.monitoring.logger.logger import get_logger
 
 logger_inst = get_logger(__name__)
@@ -20,9 +20,10 @@ def stream_events_by_uid(
     cut: Union[list[str], None] = None,
     flush_threshold_rows: int = 1_000_000,
     jagged: Union[dict[str, tuple[str, int, float]], None] = None,
+    prefix: Union[str, None] = None,
 ) -> dict[tuple[str, int], np.typing.ArrayLike]:
     """
-    Load root files in *dataset_paths*, extract *columns* with applied *cut* on it.
+    Load root or parquet files in *dataset_paths*, extract *columns* with applied *cut* on it.
     The data is then rearranged by their process_id, removing year and era information.
     To reduce peak memory *flush_threshold_rows* can be adjusted. The higher, the bigger is peak memory impact vs. CPU time.
     Returns dictionary with np.arrays where key is (dataset, uid), ex. ('tt', 1100).
@@ -30,9 +31,10 @@ def stream_events_by_uid(
     Args:
         dataset_paths (list[str]): pattern describing dataset e.g. "dy_*" -> all drell-yan datasets
         branches (Union[list[str], str]): columns that should be loaded e.g. ["events", "run"]. If None loads all columns . Defaults to None.
-        cut (Union[list[str], None], optional): list of cuts to be applied on top of baseline cut, which are defined in root_to_numpy. Defaults to None.
+        cut (Union[list[str], None], optional): list of cuts, applied after reading, see ``load_files_and_convert_to_numpy``. Defaults to None.
         flush_threshold_rows (int, optional): Number of rows inside array before flush is started. Trade of between CPU and peak memory. Defaults to 1_000_000.
-        jagged (dict[str, tuple[str, int, float]], optional): Columns to split from jagged branches, see ``load_root_and_convert_to_numpy``. Defaults to None.
+        jagged (dict[str, tuple[str, int, float]], optional): Columns to split from jagged branches, see ``load_files_and_convert_to_numpy``. Defaults to None.
+        prefix (str, optional): Prefix of the four-vector branches of the evaluation masks, see ``load_files_and_convert_to_numpy``. Defaults to None.
 
     Returns:
         dict[tuple[str, int], np.typing.ArrayLike]: Dict of arrays where key is tuple of dataset name and id.
@@ -67,8 +69,8 @@ def stream_events_by_uid(
     num_events_per_dataset = {}
     num_events_per_pid = {}
     for dataset, files in dataset_paths.items():
-        logger_inst.info(f"Start loading and conversion of root files: {dataset}")
-        events_bucket, num_events_of_files = load_root_and_convert_to_numpy(files, branches=columns, cut=cut, jagged=jagged)
+        logger_inst.info(f"Start loading and conversion of files: {dataset}")
+        events_bucket, num_events_of_files = load_files_and_convert_to_numpy(files, branches=columns, cut=cut, jagged=jagged, prefix=prefix)
         num_events_per_dataset[dataset] = num_events_of_files
         for events in events_bucket:
             for pid, p_array in group_by_process_id(events):
