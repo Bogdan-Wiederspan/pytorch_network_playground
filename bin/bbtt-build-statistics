@@ -1,0 +1,7 @@
+#!/usr/bin/env python
+# Thin wrapper, the logic lives in bbTT.tools.build_statistics.
+import sys
+
+from bbTT.tools.build_statistics import main
+
+sys.exit(main())

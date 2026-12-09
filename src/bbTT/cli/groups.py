@@ -73,6 +73,11 @@ def build_selection(parser: argparse.ArgumentParser) -> None:
     _selection(parser, flags.current, flags.eras, flags.all_, required=True)
 
 
+def fold_selection(parser: argparse.ArgumentParser) -> None:
+    """``--fold | --all``, one of them: some folds or all folds of training_config.k_fold."""
+    _selection(parser, flags.fold, flags.all_, required=True)
+
+
 def features_selection(parser: argparse.ArgumentParser) -> None:
     """``--current | --all | --statistics | --show``, one of them."""
     _selection(parser, flags.current, flags.all_, flags.statistics, flags.show, required=True)
