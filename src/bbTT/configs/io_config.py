@@ -70,7 +70,7 @@ class DataConfig:
 
     dataset_pattern: tuple[str] = (
         "dy_*",
-        "tt_*",
+        "tt_dl_powheg", "tt_sl_powheg", "tt_fh_powheg",
         "hh_ggf_hbb_htt_kl*_kt1*",
     )  # pattern to find datasets
 
