@@ -167,14 +167,16 @@ when the printed commands run in parallel, run that first command before the oth
 A failing training aborts the scan.
 
 ### Train on the NAF batch system (HTCondor)
-`condor/submit_training.sh` submits one training as HTCondor job, run it on a NAF login node after `source setup.sh`.
+`condor/submit_training.sh` submits a training as HTCondor jobs, one job per member (fold, seed). Run it on a NAF login node after `source setup.sh`.
 The current state of `src/` (configs and uncommitted changes included) is copied into the job directory
-`${STORE_DIR}/condor/<name>` and the job trains with this copy.
+`${STORE_DIR}/condor/<name>` and all jobs train with this copy.
 Editing the configs after a submission does not change queued or running jobs,
 so several trainings can be prepared one after another: adapt the configs, submit, adapt the configs, submit, ...
 
 ```bash
-bash condor/submit_training.sh my_first_job                    # 1 GPU, 4 CPU, 16 GB, 24 h
+bash condor/submit_training.sh my_first_job                    # fold 0, seed 100; 1 GPU, 4 CPU, 12 GB, 24 h
+bash condor/submit_training.sh --fold 0,1,2,3,4 --seed 100,101,102,103,104 my_ensemble   # 25 jobs side by side
+bash condor/submit_training.sh --resubmit --fold 2 --seed 103 my_ensemble                # one failed member again
 bash condor/submit_training.sh --gpus 0 --cpus 8 --runtime 48 my_cpu_job
 bash condor/submit_training.sh my_job -- -rc                   # arguments after -- are passed to train.py
 bash condor/submit_training.sh lr_1e-3 -- -o optimizer_config.lr=1e-3   # scan without editing the configs
@@ -184,11 +186,18 @@ condor_q                                                       # status of your 
 
 Things to know:
 - `<name>` names the job directory, the tensorboard run (`-tn`) and the checkpoints (`-sn`); `--save-model-name` sets another checkpoint name.
-  The submission is refused if a checkpoint or another job directory already uses the checkpoint name (a `-cs` suffix included).
+  The submission is refused if a checkpoint or another job directory already has one of the members
+  (same checkpoint name, a `-cs` suffix included, same fold and seed). So more seeds can be added later
+  under another `<name>` with the same `--save-model-name`. Job directories without `members.txt` block the whole name.
+- `--fold` and `--seed` are comma separated lists, every pair is one member with its own job. All members share
+  the code copy, the checkpoint name and the tensorboard run. They are not allowed after `--`.
+- `--resubmit` submits members of an existing job directory again, with the same code copy, resources and arguments.
+  The training starts from scratch, the old output is kept as `logs/fold<k>_seed<s>_old_<date>.out/.err`.
+  It does not check whether the old job of the member still runs, look at `condor_q` first.
 - Jobs do not write the data cache (`-ns`), since parallel jobs would write the same files at the same time.
   Fill the cache once before, by an interactive training or one job with `--save-cache`, then submit the others.
 - A job with a requested GPU aborts if torch does not see one, instead of silently training on the CPU.
-- Job output is written to `job.out`/`job.err` in the job directory, `job.log` contains the HTCondor events including the used memory.
+- Job output is written to `logs/fold<k>_seed<s>.out`/`.err` in the job directory, `job.log` contains the HTCondor events of all jobs including the used memory.
   `git_state.txt` and `git_diff.patch` record which code was used.
 - Set `CONDOR_JOB_ROOT` (e.g. in `config.sh`) to put the job directories somewhere else.
 
