@@ -254,6 +254,10 @@ def override(target: Target) -> None:
         "--override",
         "-o",
         dest="overrides",
+        # extend collects the values of every -o into one list
+        # the default action would keep only the last -o and drop the others without a warning
+        # ex. "-o a=1 -o b=2" and "-o a=1 b=2" both give ["a=1", "b=2"]
+        action="extend",
         nargs="*",
         default=[],
         metavar="PATH[=VALUE]",
@@ -261,7 +265,7 @@ def override(target: Target) -> None:
             "Config overrides, applied last. 'PATH=VALUE' sets a field, e.g. 'optimizer_config.lr=3e-3' "
             "(fresh training and resume). A plain 'PATH', e.g. 'training_config.max_train_iteration' or a whole "
             "'record_config', takes the current code value instead of the checkpoint one (resume only). "
-            "In a scan they are shared by all points, applied first."
+            "In a scan they are shared by all points, applied first. The flag can be given several times."
         ),
     )
 
