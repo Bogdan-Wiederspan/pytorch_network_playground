@@ -70,8 +70,12 @@ class DataConfig:
 
     dataset_pattern: tuple[str] = (
         "dy_*",
-        "tt_*",
+        "tt_dl_powheg",
+        "tt_fh_powheg",
+        "tt_sl_powheg",
         "hh_ggf_hbb_htt_kl1_kt1*",
+        "hh_ggf_hbb_htt_kl5_kt1*",
+        "hh_ggf_hbb_htt_kl0_kt1*",
     )  # pattern to find datasets
 
     # eras: tuple[ERAS_CHOICE] = ("22pre", "22post", "23pre", "23post",)  # ERAS that are trained on. For each era a separate cache is created
