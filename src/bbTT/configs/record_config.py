@@ -31,7 +31,7 @@ class RecordConfig:
     # SCALAR map a tensorboard "tag/name" to an artifact the context can
     batch_plots: tuple[str, ...] = (
         # "kernels_monitor",
-        "batch_composition_history",
+        # "batch_composition_history", # records the number of events per process in a batch, useful to see if the sampler is working as expected
     )
     training_plots: tuple[str, ...] = (
         "confusion_matrix",

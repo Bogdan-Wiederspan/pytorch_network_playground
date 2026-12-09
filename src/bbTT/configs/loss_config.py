@@ -16,6 +16,10 @@ class SignalEfficiencyLossConfig:
     epsilon_sqrt: float = 0.0
     epsilon_log: float = 1e-9
     background_uncertainty: float = 0.0
+    # lower bound of the background yield per bin, as fraction of the total background of the same call
+    # relative on purpose: the yields of a batch and of the full validation live on different scales
+    # ex. 1e-3 with a total background of 5.26 sets every bin to at least 5.26e-3. 0 only forbids negative bins
+    min_background_fraction: float = 1e-3
 
 
 @dataclass
