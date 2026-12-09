@@ -39,7 +39,9 @@ class BinnedLBNDenseNet(LBNDenseNet):
             binning_fn=self.binning_config.binning_fn,
             binning_cfg=self.binning_config.binning_cfg,
             kernel_map=KERNEL_MAP[self.binning_config.kernel_cls],
-            kernel_cfg=self.binning_config.kernel_config,
+            # active_config is the flat kwargs dict of the chosen kernel
+            # kernel_config is the nested dict with the sections "General" and "Tanh", the kernels can not read it
+            kernel_cfg=self.binning_config.active_config,
         )
 
     def learning_mode_bin_only(self):
