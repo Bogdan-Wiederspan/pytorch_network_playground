@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Callable, Literal
 
 import torch
@@ -34,6 +35,46 @@ class SelectHead(torch.nn.Module):
         logits = self.model(categorical_inputs, continuous_inputs)
         return self.model.head(self.head, logits)
 
+
+
+class MeanEnsemble(torch.nn.Module):
+    """
+    Wraps several models into one whose forward returns the mean of their outputs.
+    Used for the export of an ensemble: the members are the trainings of one fold with different seeds, and
+    the consumer sees one model with the usual inputs and the usual output shape.
+
+    Every member is called with the same raw inputs and keeps its own preprocessing (e.g. standardization),
+    which is part of the member. The mean is the last step of the forward, taken over the member outputs as
+    they are, so the members should return a bounded quantity (probabilities); see ``export_ensemble_pt2``.
+    """
+
+    def __init__(self, member_insts: Sequence[torch.nn.Module], *args, **kwargs):
+        """
+        Args:
+            member_insts (Sequence[torch.nn.Module]): Models with the same input features and the same output
+                shape, e.g. ``SelectHead`` wrapped models of one fold.
+
+        Raises:
+            ValueError: If no member is given, or the members do not expect the same input features.
+        """
+        super().__init__(*args, **kwargs)
+        if not member_insts:
+            raise ValueError("An ensemble needs at least one member")
+
+        # the members are fed the same tensors, so they must agree on which column is which feature
+        self.categorical_features = member_insts[0].categorical_features
+        self.continuous_features = member_insts[0].continuous_features
+        for index, member_inst in enumerate(member_insts[1:], start=1):
+            for kind in ("categorical_features", "continuous_features"):
+                if list(getattr(member_inst, kind)) != list(getattr(self, kind)):
+                    raise ValueError(f"Ensemble member {index} expects other {kind} than member 0")
+
+        self.member_insts = torch.nn.ModuleList(member_insts)
+
+    def forward(self, categorical_inputs: torch.Tensor, continuous_inputs: torch.Tensor) -> torch.Tensor:
+        # [member, event, node] -> [event, node]
+        member_outputs = [member_inst(categorical_inputs, continuous_inputs) for member_inst in self.member_insts]
+        return torch.stack(member_outputs, dim=0).mean(dim=0)
 
 
 class AddBinningLayer(torch.nn.Module):

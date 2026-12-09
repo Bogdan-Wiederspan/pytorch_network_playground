@@ -20,6 +20,7 @@ class CheckPoint:
         self,
         checkpoint_name: str,
         checkpoint_fold: int | str,
+        checkpoint_seed: int,
         patience: int = 0,
         delta: float = 0.0,
         confirm: bool = True,
@@ -38,13 +39,15 @@ class CheckPoint:
         On confirmation the better of candidate and confirming measurement is written.
 
         Args:
-            checkpoint_name (str): Name of the training, defines the file name together with the fold.
+            checkpoint_name (str): Name of the training, defines the file name together with fold and seed.
             checkpoint_fold (int | str): Fold of the training.
+            checkpoint_seed (int): Seed of the training.
             patience (int, optional): Number of criteria checks to wait before an improvement is accepted again. Defaults to 0.
             delta (float, optional): Minimum improvement of the loss to count as improvement. Defaults to 0.0.
             confirm (bool, optional): Require the next validation to confirm a new best before writing. Defaults to True.
         """
         self.fold = checkpoint_fold
+        self.seed = checkpoint_seed
         self.name = checkpoint_name
 
         self.patience = patience  # number of iteration before starting to look again
@@ -80,7 +83,7 @@ class CheckPoint:
         Returns:
             str: Destination of the checkpoint file, see ``checkpoint_path``.
         """
-        return checkpoint_path(self.name, self.fold)
+        return checkpoint_path(self.name, self.fold, self.seed)
 
     def _improves(self, loss: float) -> bool:
         """
@@ -195,6 +198,7 @@ class CheckPoint:
         return {
             "iteration": current_iteration,
             "fold": self.fold,
+            "seed": self.seed,
             "loss": loss,
             "model_state_dict": copy.deepcopy(model.state_dict()),
             "optimizer_state_dict": copy.deepcopy(optimizer.state_dict()),

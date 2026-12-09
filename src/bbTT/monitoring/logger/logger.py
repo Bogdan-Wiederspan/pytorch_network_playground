@@ -19,6 +19,8 @@ class SameLineStreamHandler(logging.StreamHandler):
     newline, cursor stays at end of line.
     - same_line record, follows another same_line record: prefixed with
     "\r" so it overwrites the previous same-line text in place.
+    - same_line record tagged with end_line=True: written like the others,
+    then the line is closed, so the text stays and the next record starts a new line.
     - any other record: if a same-line record was pending, a newline is
     written first to close out that line cleanly, then this record is
     written normally (respecting its own terminator).
@@ -38,8 +40,9 @@ class SameLineStreamHandler(logging.StreamHandler):
             stream = self.stream
             if same_line:
                 prefix = "\r" if self._progress_active else ""
-                stream.write(prefix + message)
-                self._progress_active = True
+                end = "\n" if getattr(record, "end_line", False) else ""
+                stream.write(prefix + message + end)
+                self._progress_active = not end
             else:
                 if self._progress_active:
                     stream.write("\n")
@@ -80,6 +83,9 @@ def _make_same_line_log_method(level_num: int):
     decides how to render it (overwrite vs. start fresh vs. break to a new
     line for whatever comes after). No handler state is touched here.
 
+    With ``end_line=True`` the line is closed after this message: the text stays as it is
+    and the next message starts on a new line, e.g. for the last update of one step.
+
     Args:
         level_num (int): Log Level of the method.
     """
@@ -91,9 +97,10 @@ def _make_same_line_log_method(level_num: int):
     #         extra = kwargs.setdefault("extra", {})
     #         extra["same_line"] = True
     #         self._log(level_num, msg, args, **kwargs)
-    def log_method(self: logging.Logger, msg, *args, stacklevel: int = 2, **kwargs):
+    def log_method(self: logging.Logger, msg, *args, stacklevel: int = 2, end_line: bool = False, **kwargs):
         extra = kwargs.setdefault("extra", {})
         extra["same_line"] = True
+        extra["end_line"] = end_line
         self.log(level_num, msg, *args, stacklevel=stacklevel, **kwargs)
 
     return log_method

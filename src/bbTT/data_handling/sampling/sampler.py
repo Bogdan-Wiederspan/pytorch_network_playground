@@ -423,7 +423,7 @@ class ProcessSampler(t_data.Sampler):
 
 
 def create_sampler(
-    events: dict, weight_aggregator_inst, full_config: FullConfig, train: bool = False
+    events: dict, weight_aggregator_inst, full_config: FullConfig, seed: int, train: bool = False
 ) -> ProcessSampler:
     """
     Build a ProcessSampler from raw per-uid event dicts, wrapping each into a Process
@@ -433,6 +433,7 @@ def create_sampler(
         events: dict[uid, dict] with keys "continuous", "categorical", "normalization_weights", "product_of_weights", "evaluation_mask". Consumed (popped) during construction.
         weight_aggregator_inst: WeightAggregator whose .weights[uid] gives a WeightStatistics for each uid in events.
         full_config (FullConfig): FullConfig instance object. All necessary arguments a picked by the program itself.
+        seed (int): Base seed of the sample cursors, the seed of the trained member.
         train (bool): Is a training or validation sampler created.
     Returns:
         A populated ProcessSampler.
@@ -456,7 +457,7 @@ def create_sampler(
         weight_aggregator_inst=weight_aggregator_inst,
         sub_sample_ratio=full_config.sampler_config.sub_process_ratio_map,
         bs_allocator=batch_size_allocator,
-        seed=full_config.training_config.seed,
+        seed=seed,
         kind=kind,
     )
 

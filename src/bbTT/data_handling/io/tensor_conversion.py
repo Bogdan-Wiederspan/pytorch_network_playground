@@ -1,77 +1,63 @@
+from __future__ import annotations
+
 import numpy as np
 import torch
 
-from bbTT.data_handling.utils import struct_to_group_tensor
 from bbTT.monitoring.logger.logger import get_logger
 
 logger_inst = get_logger(__name__)
 
+# columns every fold file holds next to the features: stored name -> field of the structured array
+BASE_COLUMNS = {
+    "event_id": "event",
+    "normalization_weights": "normalization_weight",
+    "product_of_weights": "combined_weight",
+    "mask_at_least_1_bjet": "at_least_1_bjet_mask",
+    "mask_at_least_2_bjet": "at_least_2_bjet_mask",
+    "mask_di_tau": "di_tau_mask",
+    "mask_di_bjet": "di_bjet_mask",
+}
 
-def filter_nan(array, features, uid):
-    event_mask = np.zeros(array.size, dtype=np.bool_)
-    for f in features:
-        event_mask |= np.isnan(array[f])
-    num_filter = np.sum(event_mask)
-    if num_filter:
-        logger_inst.warning(f"Filtered {num_filter} Nan events from pid {uid}")
-    return array[~event_mask]
 
-def filter_and_convert_to_torch(events: np.array, continuous_features: list[str], categorical_features: list[str]):
+def combine_evaluation_mask(columns: dict[str, torch.Tensor]) -> torch.Tensor:
     """
-    Calculates final weights, extract masks aswell as extract all *continuous_features* and *categorical_features* from structured numpy array *events*.
-    Converts all arrays to torch tensors and returns a dictionary containing these.
+    Build the mask of the evaluation phase space from the single mask columns:
+    at least one b-tagged jet, the di-tau mass window and the di-b-jet mass window.
 
     Args:
-        events (np.array): _description_
-        continuous_features (list[str]): List of continuous features to be extracted
-        categorical_features (list[str]): List of categorical features to be extracted
-        dtype (torch.dtype, optional): Torch dtype. Defaults to None.
+        columns (dict[str, torch.Tensor]): Columns holding "mask_at_least_1_bjet", "mask_di_tau" and "mask_di_bjet".
+
+    Returns:
+        torch.Tensor: Boolean mask per event.
     """
+    return columns["mask_at_least_1_bjet"] & columns["mask_di_tau"] & columns["mask_di_bjet"]
 
-    for uid in list(events.keys()):
-        arr = events.pop(uid)
 
-        # filter all nans out, when result is empty array, skip whole uid
-        arr = filter_nan(arr, continuous_features + categorical_features, uid)
+def convert_to_torch_columns(array: np.ndarray, features: dict[str, str]) -> dict[str, torch.Tensor]:
+    """
+    Convert the fields of the structured numpy *array* into one torch tensor per column.
+    Next to the *features* the base columns (event id, weights, masks) and the weight sums are created.
+    No event is removed here, NaN values are filtered when the cache is loaded.
 
-        if arr.size == 0:
-            logger_inst.warning(f"Skipping {uid} due to zero elements - which can happen after filtering nans")
-            continue
+    Args:
+        array (np.ndarray): Structured array of the events of one uid.
+        features (dict[str, str]): Feature name -> field of *array*, ex. {"bjet1_px": "reg_dnn_moe_bjet1_px"}.
 
-        # extract features
-        continuous_tensor = struct_to_group_tensor(arr, continuous_features, dtype=torch.float32)
-        categorical_tensor = struct_to_group_tensor(arr, categorical_features, dtype=torch.float32)
+    Returns:
+        dict[str, torch.Tensor]: Column name -> tensor of shape [num_events], plus the 0-d sums "total_*".
+    """
+    # every column gets its own contiguous memory, so it can be saved and memory-mapped on its own
+    columns = {name: torch.from_numpy(np.ascontiguousarray(array[field], dtype=np.float32)) for name, field in features.items()}
 
-        # extract evaluation masks
-        masks_tensor = struct_to_group_tensor(arr, ["at_least_1_bjet_mask", "at_least_2_bjet_mask", "di_tau_mask", "di_bjet_mask"], torch.bool)
-        final_mask = masks_tensor[:, 0] & masks_tensor[:, 1] & masks_tensor[:, 2]
+    # meta fields, weights and masks
+    columns["event_id"] = torch.from_numpy(np.ascontiguousarray(array[BASE_COLUMNS["event_id"]], dtype=np.int64))
+    for name in ("normalization_weights", "product_of_weights"):
+        columns[name] = torch.from_numpy(np.ascontiguousarray(array[BASE_COLUMNS[name]], dtype=np.float32))
+    for name in ("mask_at_least_1_bjet", "mask_at_least_2_bjet", "mask_di_tau", "mask_di_bjet"):
+        columns[name] = torch.from_numpy(np.ascontiguousarray(array[BASE_COLUMNS[name]], dtype=np.bool_))
 
-        # extract weights
-        weights_tensor = struct_to_group_tensor(arr, ["normalization_weight", "combined_weight"], dtype=torch.float32)
-        normalization_weights = weights_tensor[:, 0]
-        sum_of_normalization_weights = torch.sum(normalization_weights)
-
-        product_of_all_weights = weights_tensor[:, 1]
-        sum_of_combined_weights = torch.sum(product_of_all_weights)
-        total_evaluation_weight = torch.sum(product_of_all_weights[final_mask])
-
-        # extract meta fields
-        event_id = struct_to_group_tensor(arr, ["event"], dtype=torch.int64).flatten()
-
-        events[uid] = {
-            "continuous": continuous_tensor,
-            "categorical": categorical_tensor,
-            "event_id": event_id,
-            "normalization_weights": normalization_weights,
-            "product_of_weights": product_of_all_weights,
-            "total_product_of_weights": sum_of_combined_weights,
-            "total_normalization_weights": sum_of_normalization_weights,
-            "total_evaluation_weight": total_evaluation_weight,
-            "evaluation_mask": final_mask,
-            "mask_at_least_1_bjet": masks_tensor[:, 0],
-            "mask_at_least_2_bjet": masks_tensor[:, 1],
-            "mask_di_tau": masks_tensor[:, 2],
-            "mask_di_bjet": masks_tensor[:, 3],
-            }
-        del arr
-    return events
+    # sums of weights
+    columns["total_product_of_weights"] = torch.sum(columns["product_of_weights"])
+    columns["total_normalization_weights"] = torch.sum(columns["normalization_weights"])
+    columns["total_evaluation_weight"] = torch.sum(columns["product_of_weights"][combine_evaluation_mask(columns)])
+    return columns
