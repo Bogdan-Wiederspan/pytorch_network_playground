@@ -79,8 +79,8 @@ def fold_selection(parser: argparse.ArgumentParser) -> None:
 
 
 def features_selection(parser: argparse.ArgumentParser) -> None:
-    """``--current | --all | --statistics | --show``, one of them."""
-    _selection(parser, flags.current, flags.all_, flags.statistics, flags.show, required=True)
+    """``--current | --all | --statistics | --show | --compare``, one of them."""
+    _selection(parser, flags.current, flags.all_, flags.statistics, flags.show, flags.compare, required=True)
 
 
 def cache_mode(parser: argparse.ArgumentParser) -> None:

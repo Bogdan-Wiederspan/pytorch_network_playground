@@ -82,6 +82,17 @@ def config(target: Target) -> None:
     target.add_argument("--config", action="store_true", help="Also list the stored full_config, one block per sub config.")
 
 
+def compare(target: Target) -> None:
+    target.add_argument(
+        "--compare",
+        metavar="FINGERPRINT",
+        nargs="?",
+        const="latest",
+        default=None,
+        help="The statistics of all folds of one training side by side, the training of this file, 'latest' (default) for the newest.",
+    )
+
+
 def current(target: Target) -> None:
     target.add_argument("--current", action="store_true", help="Use the DataConfig as it is in the code right now.")
 
