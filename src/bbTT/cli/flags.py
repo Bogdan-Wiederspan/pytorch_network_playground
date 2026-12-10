@@ -61,7 +61,7 @@ def checkpoint_src(target: Target) -> None:
         help=(
             "Checkpoint(s) to load. A training name (--save_model_name) stands for "
             "${MODELS_DIR}/<name>_fold<k>_seed<s>.pt, one file per pair of --fold and --seed. A value ending in "
-            ".pt is one checkpoint file, relative to ${MODELS_DIR} or absolute."
+            ".pt is one checkpoint file, relative to ${MODELS_DIR} or absolute. See --last_checkpoint."
         ),
     )
 
@@ -80,6 +80,17 @@ def checkpoint_suffix(target: Target) -> None:
 
 def config(target: Target) -> None:
     target.add_argument("--config", action="store_true", help="Also list the stored full_config, one block per sub config.")
+
+
+def compare(target: Target) -> None:
+    target.add_argument(
+        "--compare",
+        metavar="FINGERPRINT",
+        nargs="?",
+        const="latest",
+        default=None,
+        help="The statistics of all folds of one training side by side, the training of this file, 'latest' (default) for the newest.",
+    )
 
 
 def current(target: Target) -> None:
@@ -204,6 +215,18 @@ def kl(target: Target) -> None:
     )
 
 
+def last_checkpoint(target: Target) -> None:
+    target.add_argument(
+        "--last_checkpoint",
+        action="store_true",
+        help=(
+            "Load the checkpoint of the last validation (<name>_fold<k>_seed<s>_last.pt) of a training name instead "
+            "of the best one. What is derived from it (export, scores) carries '_last' in its name as well. A "
+            "checkpoint file is the one it is, the flag is reported and ignored. (default: best checkpoint)"
+        ),
+    )
+
+
 def ls(target: Target) -> None:
     target.add_argument("--ls", action="store_true", help="Quick overview, one line per entry.")
 
@@ -245,6 +268,10 @@ def override(target: Target) -> None:
         "--override",
         "-o",
         dest="overrides",
+        # extend collects the values of every -o into one list
+        # the default action would keep only the last -o and drop the others without a warning
+        # ex. "-o a=1 -o b=2" and "-o a=1 b=2" both give ["a=1", "b=2"]
+        action="extend",
         nargs="*",
         default=[],
         metavar="PATH[=VALUE]",
@@ -252,7 +279,7 @@ def override(target: Target) -> None:
             "Config overrides, applied last. 'PATH=VALUE' sets a field, e.g. 'optimizer_config.lr=3e-3' "
             "(fresh training and resume). A plain 'PATH', e.g. 'training_config.max_train_iteration' or a whole "
             "'record_config', takes the current code value instead of the checkpoint one (resume only). "
-            "In a scan they are shared by all points, applied first."
+            "In a scan they are shared by all points, applied first. The flag can be given several times."
         ),
     )
 
@@ -328,7 +355,8 @@ def resume(target: Target) -> None:
         help=(
             "Continue a training from this checkpoint: a training name plus --fold and --seed, or a file ending "
             "in .pt (relative to MODELS_DIR or absolute), like -c_src. Only the fold and seed of the "
-            "checkpoint are trained. The checkpoint config is used; see --override. (default: fresh training)"
+            "checkpoint are trained. The checkpoint config is used; see --override. With --last_checkpoint the "
+            "training continues where it stopped instead of at its best state. (default: fresh training)"
         ),
     )
 

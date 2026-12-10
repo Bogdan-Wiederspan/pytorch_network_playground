@@ -9,15 +9,14 @@ class RecordConfig:
     validation_interval: int = 500  # interval between two validation passes / plots are done during validation
 
     # Checkpoint settings, evaluated once per validation pass
-    # A checkpoint is written when the validation loss beats the best confirmed loss by more than `checkpoint_delta`.
-    # The best confirmed loss is also the metric a ReduceLROnPlateau scheduler sees (see SchedulerHandler), so this
+    # The best checkpoint is written when the validation loss beats the best loss by more than `checkpoint_delta`.
+    # The best loss is also the metric a ReduceLROnPlateau scheduler sees (see SchedulerHandler), so this
     # is the finer of the two thresholds: the scheduler's `threshold` decides on top of it what still counts as
     # progress. Keep checkpoint_delta <= scheduler threshold, otherwise checkpoints stop before the scheduler reacts.
     checkpoint_delta: float = 0.0  # minimum improvement of the validation loss to count as new best
-    checkpoint_patience: int = 0  # number of validations to skip after a written checkpoint before looking again
-    # Hold a new best as candidate and write it only if the next validation also beats the previous best.
-    # Protects checkpoint and scheduler from a single validation spike; costs one validation_interval of delay.
-    checkpoint_confirm: bool = True
+    # Also write the state of every validation to "<name>_fold<k>_seed<s>_last.pt", next to the best checkpoint.
+    # It is where a training stopped: the state to continue from after a crash, and the final state of the training.
+    checkpoint_write_last: bool = True
 
 
     # --- Monitoring settings ---

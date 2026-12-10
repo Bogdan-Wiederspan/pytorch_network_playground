@@ -128,6 +128,63 @@ def statistics_table(path: pathlib.Path) -> pd.DataFrame:
     )
 
 
+def compare_table(paths: list[pathlib.Path], quantity: str) -> pd.DataFrame:
+    """
+    One quantity (mean or std) of the folds of one training side by side, the feature with the largest spread first.
+
+    Args:
+        paths (list[pathlib.Path]): Statistics files that differ only in ``current_fold``, see :func:`same_training`.
+        quantity (str): "mean" or "std", the key of the statistics file.
+
+    Returns:
+        pd.DataFrame: Index feature; one column ``f<k>`` per fold, then ``spread``: (max - min) over the folds,
+        relative to the typical size of the feature.
+
+    Raises:
+        ValueError: If the files do not list the same features.
+    """
+    contents = {}
+    for path in paths:
+        content = json.loads(path.read_text())
+        contents[content["fingerprint"]["split"]["current_fold"]] = content
+    features = next(iter(contents.values()))["features"]
+    if any(content["features"] != features for content in contents.values()):
+        raise ValueError("the statistics files do not list the same features")
+
+    index = pd.Index(features, name="feature")
+    folds = sorted(contents)
+    table = pd.DataFrame({f"f{fold}": contents[fold][quantity] for fold in folds}, index=index)
+
+    # ---- spread over the folds ----
+    # the spread is relative to the size of the feature, otherwise a mass in GeV and a ratio are not comparable
+    # the mean of a symmetric feature (eta, phi) is close to zero and would blow up the ratio
+    # so the scale is the larger of the mean magnitude and the width, the same for the mean and the std table
+    means = pd.DataFrame({fold: contents[fold]["mean"] for fold in folds}, index=index)
+    stds = pd.DataFrame({fold: contents[fold]["std"] for fold in folds}, index=index)
+    scale = pd.concat([means.abs().mean(axis=1), stds.mean(axis=1)], axis=1).max(axis=1)
+    table["spread"] = (table.max(axis=1) - table.min(axis=1)) / scale
+    return table.sort_values("spread", ascending=False)
+
+
+def same_training(reference: pathlib.Path, files: list[pathlib.Path]) -> list[pathlib.Path]:
+    """
+    The statistics files of the other folds of the training that wrote *reference*.
+
+    Args:
+        reference (pathlib.Path): One statistics file.
+        files (list[pathlib.Path]): Candidates, usually all files of the cache.
+
+    Returns:
+        list[pathlib.Path]: *reference* and every file whose fingerprint equals its own except for ``current_fold``.
+    """
+    def without_fold(path: pathlib.Path) -> dict[str, Any]:
+        fingerprint = json.loads(path.read_text())["fingerprint"]
+        return {**fingerprint, "split": {key: value for key, value in fingerprint["split"].items() if key != "current_fold"}}
+
+    wanted = without_fold(reference)
+    return [path for path in files if without_fold(path) == wanted]
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     Returns:
@@ -138,7 +195,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="bbtt-features",
         description=(
             "The input features: the registry (--all), the features of the current config (--current), and the cached "
-            "standardization statistics of a cache (--statistics lists the files, --show one file's mean, std, padding)."
+            "standardization statistics of a cache (--statistics lists the files, --show one file's mean, std, padding, "
+            "--compare the folds of one training side by side)."
         ),
         epilog=(
             "examples:\n"
@@ -146,7 +204,9 @@ def build_parser() -> argparse.ArgumentParser:
             "  bbtt-features --all                   # whole registry, configured ones marked with *\n"
             "  bbtt-features --statistics            # statistics files of the current cache\n"
             "  bbtt-features --show latest           # mean, std, padding per feature\n"
-            "  bbtt-features --show <fingerprint> --hash d20a14e52e"
+            "  bbtt-features --show <fingerprint> --hash d20a14e52e\n"
+            "  bbtt-features --compare               # the folds of the training of the newest file, largest spread first\n"
+            "  bbtt-features --compare <fingerprint> # the folds of the training of this file"
         ),
     ).parser
 
@@ -163,8 +223,8 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = build_parser()
     args = ParserBuilder.parse(parser, argv)
-    if args.hash is not None and not (args.statistics or args.show):
-        parser.error("--hash: only valid with --statistics or --show")
+    if args.hash is not None and not (args.statistics or args.show or args.compare):
+        parser.error("--hash: only valid with --statistics, --show or --compare")
 
     from bbTT.configs.io_config import DataConfig  # local import: keeps the bare call (help) fast
 
@@ -194,10 +254,21 @@ def main(argv: list[str] | None = None) -> int:
         if args.statistics:
             print(render.table(overview(files), f"statistics files in {cache_dir}"))
             return 0
-        matches = files[:1] if args.show == "latest" else [path for path in files if fingerprint_of(path) == args.show]
+        wanted = args.show or args.compare
+        matches = files[:1] if wanted == "latest" else [path for path in files if fingerprint_of(path) == wanted]
         if not matches:
-            parser.error(f"no statistics file with fingerprint '{args.show}', known: {', '.join(map(fingerprint_of, files))}")
+            parser.error(f"no statistics file with fingerprint '{wanted}', known: {', '.join(map(fingerprint_of, files))}")
         statistic, settings = statistic_label(json.loads(matches[0].read_text())["fingerprint"])
+        if args.compare:
+            # the folds of one training: same fingerprint except current_fold, the files are named by fold
+            folds = same_training(matches[0], files)
+            title = f"of the folds of the training of {matches[0].name} in {cache_dir}, statistic: {statistic}" + (f" ({settings})" if settings else "")
+            for quantity in ("mean", "std"):
+                print(render.table(compare_table(folds, quantity), f"{quantity} {title}", formatters={"spread": "{:.3%}".format}))
+            print("spread: (max - min) over the folds, relative to the larger of |mean| and std")
+            if len(folds) == 1:
+                print(render.note("only one fold has a statistics file for this training, nothing to compare"))
+            return 0
         title = f"{matches[0].name} in {cache_dir}, statistic: {statistic}" + (f" ({settings})" if settings else "")
         print(render.table(statistics_table(matches[0]), title))
         if statistic == "quantile":

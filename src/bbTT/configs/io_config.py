@@ -70,8 +70,13 @@ class DataConfig:
 
     dataset_pattern: tuple[str] = (
         "dy_*",
-        "tt_dl_powheg", "tt_sl_powheg", "tt_fh_powheg",
-        "hh_ggf_hbb_htt_kl*_kt1*",
+        "tt_dl_powheg",
+        "tt_fh_powheg",
+        "tt_sl_powheg",
+        "hh_ggf_hbb_htt_kl1_kt1*",
+        "hh_ggf_hbb_htt_kl5_kt1*",
+        "hh_ggf_hbb_htt_kl0_kt1*",
+        "hh_ggf_hbb_htt_kl2p45_kt1*",
     )  # pattern to find datasets
 
     # physics parameters the network is conditioned on (pNN), e.g. kappa lambda

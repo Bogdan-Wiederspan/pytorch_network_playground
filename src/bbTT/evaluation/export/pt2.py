@@ -125,10 +125,11 @@ def export_pt2(
     base_dir: str | None = None,
     head: HEAD_CHOICE = "probabilities",
     add_activation: ACTIVATION_CHOICE = "identity",
+    last: bool = False,
 ) -> pathlib.Path:
     """
     Takes *model_inst* and export it to pt2 format, with dynamic batch dimension.
-    The exported model is stored as ``<base_dir>/<name>_fold<fold>_seed<seed>.pt2``.
+    The exported model is stored as ``<base_dir>/<name>_fold<fold>_seed<seed>.pt2``, with *last* as ``..._seed<seed>_last.pt2``.
 
     The exported graph returns the selected *head*, optionally with *add_activation* on top, see :func:`select_output`.
 
@@ -141,11 +142,12 @@ def export_pt2(
         head (HEAD_CHOICE, optional): Head the exported model returns. Defaults to "probabilities".
         add_activation (ACTIVATION_CHOICE, optional): Extra activation applied on top of the selected head, "identity" adds nothing.
             Defaults to "identity".
+        last (bool, optional): The model comes from a "last" checkpoint, the export is named after it. Defaults to False.
     Returns:
         pathlib.Path: Path to exported pt2 model.
     """
     model_inst = select_output(model_inst, head=head, add_activation=add_activation)
-    return save_pt2(model_inst, file_name=export_file_name(name, fold, seed), base_dir=base_dir)
+    return save_pt2(model_inst, file_name=export_file_name(name, fold, seed, last), base_dir=base_dir)
 
 
 def export_ensemble_pt2(
@@ -156,6 +158,7 @@ def export_ensemble_pt2(
     base_dir: str | None = None,
     head: HEAD_CHOICE = "probabilities",
     add_activation: ACTIVATION_CHOICE = "identity",
+    last: bool = False,
 ) -> pathlib.Path:
     """
     Export the members of one fold as one pt2 model that returns the mean of their outputs.
@@ -178,6 +181,7 @@ def export_ensemble_pt2(
         head (HEAD_CHOICE, optional): Head every member returns. Defaults to "probabilities".
         add_activation (ACTIVATION_CHOICE, optional): Extra activation applied on top of the selected head of
             every member, "identity" adds nothing. Defaults to "identity".
+        last (bool, optional): The members come from "last" checkpoints, the export is named after it. Defaults to False.
 
     Returns:
         pathlib.Path: Path to exported pt2 model.
@@ -190,7 +194,7 @@ def export_ensemble_pt2(
 
     member_insts = [select_output(model_inst, head=head, add_activation=add_activation) for model_inst in model_insts]
     ensemble_inst = MeanEnsemble(member_insts)
-    return save_pt2(ensemble_inst, file_name=ensemble_export_file_name(name, fold, seeds), base_dir=base_dir)
+    return save_pt2(ensemble_inst, file_name=ensemble_export_file_name(name, fold, seeds, last), base_dir=base_dir)
 
 
 @dataclasses.dataclass
@@ -279,6 +283,8 @@ def run_ensemble(sources: Sequence[CheckpointSource], args: argparse.Namespace) 
             seeds=seeds,
             head=args.head,
             add_activation=args.add_activation,
+            # --ensemble only takes a training name, so all members are best or all are last checkpoints
+            last=members[0].source.last,
         )
         logger_inst.info(f"Exported ensemble of fold {fold} to {dst}")
 
@@ -334,7 +340,7 @@ def run(args: argparse.Namespace) -> int:
     # the tool has checked the torch release (EXPORT_TORCH_VERSION), the log keeps the pair visible per export
     logger_inst.info(f"Export with python {sys.executable} and torch {torch.__version__}")
     # one checkpoint file per pair of fold and seed of a training name, or the one given file
-    sources = resolve_checkpoints(args.path, args.fold, args.seed)
+    sources = resolve_checkpoints(args.path, args.fold, args.seed, last=args.last_checkpoint)
     if args.ensemble:
         run_ensemble(sources, args)
         return 0
@@ -343,7 +349,7 @@ def run(args: argparse.Namespace) -> int:
         model_inst, _, fold, seed = rebuild_checkpoint_information(source)
         logger_inst.info(f"Export fold {fold}, seed {seed} with model checkpoint from {source.path}")
 
-        # the export is named like its checkpoint: <name>_fold<k>_seed<s>.pt2
+        # the export is named like its checkpoint: <name>_fold<k>_seed<s>.pt2, or ..._last.pt2
         dst = export_pt2(
             model_inst,
             name=source.name,
@@ -351,6 +357,7 @@ def run(args: argparse.Namespace) -> int:
             seed=seed,
             head=args.head,
             add_activation=args.add_activation,
+            last=source.last,
         )
         logger_inst.info(f"Exported fold {fold}, seed {seed} to {dst}")
     return 0

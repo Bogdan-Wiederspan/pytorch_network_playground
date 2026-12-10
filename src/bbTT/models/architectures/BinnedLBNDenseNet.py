@@ -43,18 +43,24 @@ class BinnedLBNDenseNet(LBNDenseNet):
             binning_fn=self.binning_config.binning_fn,
             binning_cfg=self.binning_config.binning_cfg,
             kernel_map=KERNEL_MAP[self.binning_config.kernel_cls],
-            kernel_cfg=self.binning_config.kernel_config,
+            # active_config is the flat kwargs dict of the chosen kernel
+            # kernel_config is the nested dict with the sections "General" and "Tanh", the kernels can not read it
+            kernel_cfg=self.binning_config.active_config,
         )
 
     def learning_mode_bin_only(self):
-        all_layers = dict(self.named_children())
-        all_layers["binning_layer"].requires_grad = True
+        # only the bin edges are trained, unfreeze_edges also keeps the is_frozen flag of the layer in sync
+        self.unfreeze_edges()
 
     def learning_mode_model_only(self):
+        # every layer except the binning layer is trained
         all_layers_except_binning = dict(self.named_children())
         all_layers_except_binning.pop("binning_layer")
         for _, layer in all_layers_except_binning.items():
-            layer.requires_grad = True
+            # HINT: requires_grad_() is the method that reaches the parameters of a layer
+            # "layer.requires_grad = True" only sets an attribute on the module and changes no parameter
+            # set_learning_mode freezes everything first, so the whole model stayed frozen
+            layer.requires_grad_(True)
 
     @property
     def bin_edges_active(self):
@@ -91,7 +97,8 @@ class BinnedLBNDenseNet(LBNDenseNet):
         Returns:
             dict[Any]: Dictionary with all snapshots exposed from the internal components.
         """
-        return {"binning": self.binning_layer.create_evaluation_state()}
+        # keep the monitored blocks of the parent model and add the binning snapshot
+        return {**super().evaluation_state(), "binning": self.binning_layer.create_evaluation_state()}
 
     def binned(self, logits: torch.Tensor) -> torch.Tensor:
         """

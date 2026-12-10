@@ -37,9 +37,10 @@ def member(parser: argparse.ArgumentParser) -> None:
 
 
 def load_checkpoint(parser: argparse.ArgumentParser) -> None:
-    """``-c_src``, ``--fold`` and ``--seed``: a pair of fold and seed names one file of a training."""
+    """``-c_src``, ``--fold``, ``--seed`` and ``--last_checkpoint``: one member of a training and which of its two checkpoints."""
     flags.checkpoint_src(parser)
     member(parser)
+    flags.last_checkpoint(parser)
 
 
 def checkpoint_naming(parser: argparse.ArgumentParser) -> None:
@@ -73,9 +74,14 @@ def build_selection(parser: argparse.ArgumentParser) -> None:
     _selection(parser, flags.current, flags.eras, flags.all_, required=True)
 
 
+def fold_selection(parser: argparse.ArgumentParser) -> None:
+    """``--fold | --all``, one of them: some folds or all folds of training_config.k_fold."""
+    _selection(parser, flags.fold, flags.all_, required=True)
+
+
 def features_selection(parser: argparse.ArgumentParser) -> None:
-    """``--current | --all | --statistics | --show``, one of them."""
-    _selection(parser, flags.current, flags.all_, flags.statistics, flags.show, required=True)
+    """``--current | --all | --statistics | --show | --compare``, one of them."""
+    _selection(parser, flags.current, flags.all_, flags.statistics, flags.show, flags.compare, required=True)
 
 
 def cache_mode(parser: argparse.ArgumentParser) -> None:

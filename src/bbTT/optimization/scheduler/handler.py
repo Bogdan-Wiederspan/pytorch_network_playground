@@ -5,6 +5,7 @@ import logging
 import torch
 
 from bbTT.checkpoint.checkpoint import CheckPoint
+from bbTT.checkpoint.criteria import BestLossCriterion
 from bbTT.optimization.scheduler.warmup import WarmupScheduler
 
 
@@ -13,35 +14,37 @@ class SchedulerHandler:
         self,
         scheduler_inst: WarmupScheduler | None,
         checkpoint_inst: CheckPoint,
+        best_loss_criterion_inst: BestLossCriterion,
         logger_inst: logging.Logger,
     ):
         """
         Couples the scheduler to the checkpoint: a metric-driven main scheduler (ReduceLROnPlateau) is fed the
-        confirmed best loss of the checkpoint instead of the raw validation loss, so checkpoint and scheduler share
-        one definition of "improvement" and a single validation spike cannot trigger a learning rate drop. After a
-        drop the model and optimizer are rolled back to the last confirmed checkpoint.
+        best loss of the checkpoint criterion instead of the raw validation loss, so checkpoint and scheduler share
+        one definition of "improvement". After a drop the model and optimizer are rolled back to the best checkpoint.
 
         Which phase (warm-up / main) and which kind of step applies is decided by the WarmupScheduler itself, the
         handler only provides the two entry points ``step_batch`` and ``step_metric``.
 
         Args:
             scheduler_inst (WarmupScheduler | None): Scheduler to drive, None disables stepping.
-            checkpoint_inst (CheckPoint): Checkpoint handler, source of the confirmed best loss and the rollback state.
+            checkpoint_inst (CheckPoint): Checkpoint handler, source of the rollback state.
+            best_loss_criterion_inst (BestLossCriterion): The criterion of the best checkpoint, source of the best loss.
             logger_inst (logging.Logger): Logger for reload messages.
         """
         self.scheduler_inst = scheduler_inst
         self.checkpoint_inst = checkpoint_inst
+        self.best_loss_criterion_inst = best_loss_criterion_inst
         self.logger_inst = logger_inst
 
-    def _confirmed_metric(self, metric: float) -> float:
+    def _best_metric(self, metric: float) -> float:
         """
         Args:
             metric (float): Raw validation loss of this evaluation.
 
         Returns:
-            float: The checkpoint's confirmed best loss, or *metric* while no checkpoint has been confirmed yet.
+            float: The best loss of the checkpoint criterion, or *metric* while there is no best loss yet.
         """
-        best_loss = self.checkpoint_inst.best_loss
+        best_loss = self.best_loss_criterion_inst.best_loss
         return metric if best_loss is None else best_loss
 
     def step_batch(self) -> None:
@@ -60,8 +63,8 @@ class SchedulerHandler:
         metric: float,
     ) -> bool:
         """
-        Call once per validation. The metric handed to the scheduler is the confirmed best loss, see
-        ``_confirmed_metric``. When the step lowered the learning rate the model is reloaded.
+        Call once per validation. The metric handed to the scheduler is the best loss, see
+        ``_best_metric``. When the step lowered the learning rate the model is reloaded.
 
         Args:
             model_inst (torch.nn.Module): Passed ML model instance.
@@ -77,7 +80,7 @@ class SchedulerHandler:
             return False
 
         previous_lr = optimizer_inst.param_groups[0]["lr"]
-        stepped = self.scheduler_inst.step_metric(self._confirmed_metric(metric))
+        stepped = self.scheduler_inst.step_metric(self._best_metric(metric))
         if not stepped:
             return False
         current_lr = optimizer_inst.param_groups[0]["lr"]
@@ -99,7 +102,7 @@ class SchedulerHandler:
         previous_lr: torch.Tensor,
         current_lr: torch.Tensor,
     ) -> bool:
-        checkpoint = self.checkpoint_inst.last_checkpoint
+        checkpoint = self.checkpoint_inst.best_checkpoint
 
         if checkpoint is None:
             return False
