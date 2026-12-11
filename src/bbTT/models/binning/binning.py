@@ -245,12 +245,18 @@ class BinningLayer(HookableMixin, torch.nn.Module):
         kernel_weights = []
         # kernel weight is determined by transformed y
         y = torch.as_tensor(y)
-        transformed_y = (self.binning_fn.forward(y, **self.binning_cfg)).detach()
+        # HINT: no detach here, the gradient of the loss reaches the network only through this value
+        # it tells an event in which direction to slide over the flank of a kernel
+        # the bins themselves do not move by this: the edges of the kernels are buffers and the edges are frozen
+        transformed_y = self.binning_fn.forward(y, **self.binning_cfg)
 
         for bin_num, kernel in enumerate(self.kernels):
             bin_weight = kernel(transformed_y)
             kernel_weights.append(bin_weight)
-            bin_y = bin_weight * y
+            # the kernel weight alone is the share of the event in this bin, so a yield is a soft count of events
+            # with "bin_weight * y" a higher score for all events raised s and b together
+            # the significance then grew without any separation, ex. y from 1/3 to 1 gives a factor sqrt(3)
+            bin_y = bin_weight
             self.monitor_gradient(tensor=bin_y, name=f"weighted_dnn_score_bin_{bin_num}")
             weighted_bins_y.append(bin_y)
         output = torch.stack(weighted_bins_y, dim=0)
