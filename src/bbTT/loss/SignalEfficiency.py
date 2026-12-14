@@ -52,6 +52,7 @@ class SignalEfficiency(HookableMixin, torch.nn.Module):
         self.asimov_name = asimov_cfg.asimov_mode
         self.asimov_fn = asimov_functions[self.asimov_name]
         self.uncertainty = asimov_cfg.background_uncertainty
+        self.min_background_fraction = asimov_cfg.min_background_fraction
         self.asimov_epsilon = {
             "eps_log": asimov_cfg.epsilon_log,
             "eps_sqrt": asimov_cfg.epsilon_sqrt,
@@ -121,9 +122,22 @@ class SignalEfficiency(HookableMixin, torch.nn.Module):
             evaluation_mask=evaluation_mask,
         )
 
+        # ---- lower bound of the background per bin ----
+        # every bin gets at least a small share of the total background of this call
+        # a bin with few events can have b <= 0 from negative event weights
+        # the significance of this bin is then nan (s + b < 0) or far too large (s + b close to 0)
+        # the network would learn to push signal into such bins, although they are only a fluctuation
+        # ex. total b = 5.26, fraction 1e-3: a bin with b = -9e-4 is set to 5.26e-3
+        # HINT: detach, the bound is a constant of this call and not a path for gradients
+        min_background = self.min_background_fraction * b.sum().detach()
+        b = self.stabilize(b, min_background)
+
         significance = self.asimov_fn(s=s, b=b, unc_b=self._uncertainty(b), **self.asimov_epsilon)
         self.monitor_tensor(name="binned_significance", tensor=significance)
         self.monitor_tensor(name="signal_yield", tensor=s)
         self.monitor_tensor(name="background_yield", tensor=b)
         loss = self.loss(significance)
+        if not torch.isfinite(significance).all():
+            print("s", s, "\nb", b, "\nnegative weights", (product_of_weights < 0).sum().item())
+            raise RuntimeError("non finite significance")
         return loss
