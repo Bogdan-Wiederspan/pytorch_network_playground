@@ -122,6 +122,10 @@ class Process(t_data.Dataset):
         set the process then carries exactly the weight it has in a batch, which makes a
         loss over the full set comparable to the (unweighted) batch loss.
 
+        The other direction works with the same weight: dividing the event weights of a sampled
+        batch by it removes the batch composition, so every process weighs as much as in the full
+        set. This is what a yield needs, see TrainingLoop.signal_efficiency_loop.
+
         Args:
             n (int): Number of events in this chunk, i.e. the length of the returned tensor.
             denominator (int): Total number of events the delivered set consists of, ``len(process)`` for a full pass.
@@ -155,10 +159,14 @@ class Process(t_data.Dataset):
             device (torch.device): Device to move tensors to.
 
         Returns:
-            Dict of tensors for each requested attribute, plus "sample_weights".
+            Dict of tensors for each requested attribute, plus "sample_weights" and "composition_weights".
         """
         out = {attribute: getattr(self, attribute)[idx].to(device) for attribute in sample_from}
         out["sample_weights"] = self.per_event_sample_weight(len(idx), denominator=sample_weight_denominator).to(device)
+        # share of the process in a training batch, divided by the number of events of the process
+        # the value belongs to the process and not to the delivered set, so the denominator is always len(self)
+        # it is delivered with the events, because a loop over a sampled batch does not know the process of an event
+        out["composition_weights"] = self.per_event_composition_weight(len(idx), denominator=len(self)).to(device)
         return out
 
 

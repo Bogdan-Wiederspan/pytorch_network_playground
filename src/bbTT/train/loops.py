@@ -277,11 +277,23 @@ class TrainingLoop(BaseLoop):
 
         logits = model_inst(categorical_inputs=categorical, continuous_inputs=continuous)
 
+        # ---- undo the oversampling of the batch ----
+        # divide the event weights by the composition weights before the yields are built
+        # the sampler draws a process by its cross section, and product_of_weights holds the cross section again
+        # without the division a process with heavy events counts twice in a yield
+        # and the mix of the processes in a batch is another one than in a full pass
+        # ex. a process with 100000 events and 50 expected events per batch: one drawn event stands for 2000 events
+        # HINT: the division is correct up to one common factor (the batch size)
+        # the yield calculator divides by the sum of the weights, so this factor drops out
+        # HINT: composition_weights has shape [event, 1] and product_of_weights has shape [event]
+        # without the reshape the division would broadcast to [event, event]
+        yield_weights = events["product_of_weights"] / events["composition_weights"].reshape(-1)
+
         # loss expects binned probabilities, monitor expect unbinned probabilities
         loss = loss_fn(
             prediction=model_inst.head(self.yield_head_name(model_inst), logits),
             truth=targets,
-            product_of_weights=events["product_of_weights"],
+            product_of_weights=yield_weights,
             evaluation_mask=events["evaluation_space_mask"],
         )
 
