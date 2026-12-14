@@ -1,54 +1,74 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import torch
+
+if TYPE_CHECKING:
+    from bbTT.data_handling.sampling.sampler import ProcessSampler
 
 
 class YieldCalculator:
-    def __init__(self, sampler_inst, training=True):
+    def __init__(self, sampler_inst: ProcessSampler, training: bool = True) -> None:
         self.training = training
         self.total_product_of_weights = sampler_inst.weights_aggregator_inst("product", "whole")
-        self.eval_weights, self.total_process_weights = self._get_eval_weights(sampler_inst=sampler_inst)
+        self.eval_weights = self._get_eval_weights(sampler_inst=sampler_inst)
 
-    def _get_eval_weights(self, sampler_inst):
+    def _get_eval_weights(self, sampler_inst: ProcessSampler) -> dict[str, torch.Tensor] | None:
+        """
+        Weight of the evaluation phase space per process type, summed over all events of the process (all splits).
+
+        Args:
+            sampler_inst (ProcessSampler): Sampler that holds the weight sums of all processes.
+
+        Returns:
+            dict[str, torch.Tensor] | None: Process type -> weight inside the evaluation space, None in training mode.
+        """
         if self.training:
-            return None, None
-        # validation mode goes over whole validation phase space and not only over a batch
+            return None
+        # a full pass goes over a whole split and not only over a batch
         # this information is stored in the sampler instance.
-
-        eval_weights = sampler_inst.weights_aggregator_inst("product", "evaluation")
-        total_process_weights = sampler_inst.weights_aggregator_inst("product", "validation")
-
-        return eval_weights, total_process_weights
+        return sampler_inst.weights_aggregator_inst("product", "evaluation")
 
     def _compute_transfer_factor(
-        self, event_weight: torch.Tensor, evaluation_mask: dict[torch.Tensor], is_signal: bool
+        self, event_weight: torch.Tensor, evaluation_mask: torch.Tensor, is_signal: bool
     ) -> torch.Tensor:
         """
         Calculate the Transfer Factor which moves result from batch space to total evaluation space.
-        Computation changes in training and evaluation mode.
-        During Training calculation is done on batch base.
-        During Validation no batch exist, but whole data phase space is used instead
+        It is the weight of the evaluation space divided by the weight of the given events.
+        The weight of the given events is always the sum of *event_weight*.
+        The weight of the evaluation space changes in training and evaluation mode.
+        During Training it is calculated on batch base.
+        During a full pass no batch exist, the given events are a whole split (training or validation).
+        The weight of the evaluation space is then the sum over all events of the process.
 
         Args:
-            event_weight (torch.Tensor): Filtered weight for Signal or Background
-            evaluation_mask (dict[torch.Tensor]): Mask to describe evaluation events
+            event_weight (torch.Tensor): Filtered weight for Signal or Background, shape [event]
+            evaluation_mask (torch.Tensor): Mask to describe evaluation events, shape [event]
             is_signal (bool): Flag to indicate if event belongs to signal node or not.
 
         Returns:
             torch.Tensor: Transfer weight factor to describe movement from batch to evaluation space.
 
         """
+        # ---- weight of the given events ----
+        # this is a batch in training mode and a whole split in a full pass
+        # HINT: the same loss instance runs the full pass over the training AND over the validation split
+        # a stored sum of one split is wrong for the other split, so the sum is taken from the events
+        # ex. train_ratio 0.75: the training split has 3 times the weight of the validation split
+        # with the validation sum the yields of the training pass were 3 times too large
+        batch_yield = torch.sum(event_weight)  # term 2
+
         if self.training:
-            # when in trainings mode, calculate factors on batch base
+            # when in trainings mode, calculate the evaluation weight on batch base
             eval_yield = torch.sum(event_weight * evaluation_mask)  # term 3
-            batch_yield = torch.sum(event_weight)  # term 2
         else:
-            # for validation a batch cover whole validation space, not just a batch
-            # these reduces the factors to constants, where s is hh and b is dy + tt factor
+            # a full pass stands for the whole evaluation space, not just a batch
+            # these reduces the evaluation weight to constants, where s is hh and b is dy + tt
             if is_signal:
                 eval_yield = self.eval_weights["hh"]
-                batch_yield = self.total_process_weights["hh"]
             else:
                 eval_yield = self.eval_weights["dy"] + self.eval_weights["tt"]
-                batch_yield = self.total_process_weights["dy"] + self.total_process_weights["tt"]
 
         return eval_yield / batch_yield
 
