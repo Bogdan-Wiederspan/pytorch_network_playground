@@ -112,12 +112,12 @@ class SignalEfficiency(HookableMixin, torch.nn.Module):
         # prediction can be of shape [bin, event, node] or [event, node]
         # only signal node is necessary
         signal_node_prediction = prediction[..., self.s_cls]  # can be 2D or 1D
-        signal_node_truth = truth[..., self.s_cls]  # is 1D
 
         # filter weights after signal and background only events
+        # the yield calculator selects the events of every process type itself, so it gets the whole one hot truth
         s, b = self.yield_calculator(
             prediction=signal_node_prediction,
-            truth=signal_node_truth,
+            truth=truth,
             event_weight=product_of_weights,
             evaluation_mask=evaluation_mask,
         )
