@@ -26,7 +26,7 @@ export INPUT_DATA_DIR="${TRAINING_ROOT}/${ERA}"
 
 # ML_SYSTEM (naf or maxwell) is detected by setup.sh;
 # NAF and Maxwell need different torch builds
-# (requirements_naf.txt / requirements_maxwell.txt), so each system gets its own virtualenv.
+# (sandbox/requirements_naf.txt / sandbox/requirements_maxwell.txt), so each system gets its own virtualenv.
 
 
 export VENV_ROOT="/data/dust/user/${USER}/pyenv_virtualenvs"  # directory containing the virtualenvs

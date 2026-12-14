@@ -38,20 +38,20 @@ if [[ "${target}" == "export" ]]; then
     env_name="${EXPORT_ENV:-}"
     env_variable="EXPORT_ENV"
     python_version_variable="EXPORT_PYTHON_VERSION"
-    requirements="${root}/requirements_export.txt"
+    requirements="${root}/sandbox/requirements_export.txt"
     label="export"
 elif [[ "${target}" == "statistical_inference" ]]; then
     env_name="${STATISTICAL_INFERENCE_ENV:-}"
     env_variable="STATISTICAL_INFERENCE_ENV"
     python_version_variable="STATISTICAL_INFERENCE_PYTHON_VERSION"
-    requirements="${root}/requirements_statistical_inference.txt"
+    requirements="${root}/sandbox/requirements_statistical_inference.txt"
     label="statistical_inference"
 else
     env_name="${ML_ENV:-}"
     env_variable="ML_ENV"
     # ${ML_SYSTEM^^} is the system in upper case, ex. naf -> NAF_PYTHON_VERSION
     python_version_variable="${ML_SYSTEM^^}_PYTHON_VERSION"
-    requirements="${root}/requirements_${ML_SYSTEM}.txt"
+    requirements="${root}/sandbox/requirements_${ML_SYSTEM}.txt"
     label="${ML_SYSTEM}"
 fi
 
@@ -93,7 +93,7 @@ if [[ ! -x "${uv}" ]]; then
     echo "[INFO] Creating ${setup_dir} for uv with $(python3 --version)"
     mkdir -p "${VENV_ROOT}"
     python3 -m venv "${setup_dir}"
-    "${setup_dir}/bin/pip" install -r "${root}/requirements_setup.txt"
+    "${setup_dir}/bin/pip" install -r "${root}/sandbox/requirements_setup.txt"
 fi
 
 # ---- get the python of the target from uv ----
@@ -112,7 +112,11 @@ mkdir -p "${VENV_ROOT}"
 "${python_bin}" -m venv "${venv_dir}"
 source "${venv_dir}/bin/activate"
 pip install --upgrade pip
-pip install -r "${requirements}"   # naf and maxwell also install this package in editable mode (-e .)
+# naf and maxwell also install this package in editable mode (-e .)
+# HINT: pip reads the "." as the current directory, not as the directory of the requirements file
+# so go to the repository root first, otherwise a call from another directory fails
+cd "${root}"
+pip install -r "${requirements}"
 
 if [[ "${target}" == "export" ]]; then
     echo "[INFO] Done. bbtt-export uses it through EXPORT_PYTHON, it is never activated by hand"

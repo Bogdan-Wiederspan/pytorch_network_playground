@@ -32,7 +32,7 @@ Open `config.sh` and check:
 
 ## 3. Install the python environment (once per system)
 NAF and Maxwell have different GPU hardware and thus can run different CUDA builds.
-Each version has its own requirement file (`requirements_naf.txt`, `requirements_maxwell.txt`) and its own virtualenv (`${VENV_ROOT}/{ML_ENV_CHOICE}_<system>`).
+Each version has its own requirement file (`sandbox/requirements_naf.txt`, `sandbox/requirements_maxwell.txt`) and its own virtualenv (`${VENV_ROOT}/{ML_ENV_CHOICE}_<system>`).
 Run the install on each system you use; it detects the system from the hostname:
 
 ```bash
@@ -48,13 +48,13 @@ Each environment has its own version in `config.sh` (`NAF_PYTHON_VERSION`, `MAXW
 
 The `.pt2` export needs the torch release of the framework that loads the model (`EXPORT_TORCH_VERSION` in
 `config.sh`). If the virtualenv of your system has another torch (naf), create the export virtualenv once as well.
-It is small (CPU torch, `requirements_export.txt`) and only used by `bbtt-export`:
+It is small (CPU torch, `sandbox/requirements_export.txt`) and only used by `bbtt-export`:
 
 ```bash
 bash install_env.sh export
 ```
 
-The statistical inference via fastli needs python 3.13, naf only has 3.9, and so it has a separate virtualenv (`requirements_statistical_inference.txt`) with the version `STATISTICAL_INFERENCE_PYTHON_VERSION` from `config.sh`.
+The statistical inference via fastli needs python 3.13, naf only has 3.9, and so it has a separate virtualenv (`sandbox/requirements_statistical_inference.txt`) with the version `STATISTICAL_INFERENCE_PYTHON_VERSION` from `config.sh`.
 To install the environment use:
 ```bash
 bash install_env.sh statistical_inference
