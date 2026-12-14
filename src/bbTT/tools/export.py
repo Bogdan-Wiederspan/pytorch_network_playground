@@ -26,7 +26,7 @@ def exec_under_export_python(argv: list[str]) -> NoReturn:
     if not pathlib.Path(python).is_file():
         sys.exit(
             f"bbtt-export: error: EXPORT_PYTHON '{python}' does not exist. Set it in config.sh "
-            "(see config.sh.template) and create the virtualenv with 'bash install_env.sh python3 export'."
+            "(see config.sh.template) and create the virtualenv with 'bash install_env.sh export'."
         )
 
     # manage enviroment variables for the export interpreter

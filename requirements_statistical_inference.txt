@@ -1,0 +1,15 @@
+# Environment of the statistical inference, created with 'bash install_env.sh statistical_inference'.
+# Needs the python of STATISTICAL_INFERENCE_PYTHON_VERSION in config.sh, the versions below are resolved for 3.13.
+# No torch on purpose: the scores of bbtt-evaluate come in as numpy arrays.
+# The CPU build of jax is enough: plain 'jax' installs it, the fits need no GPU.
+jax==0.12.1
+evermore==0.4.2
+flax==0.12.12
+optimistix==0.1.0
+jaxtyping==0.3.11
+numpy==2.5.5
+scipy==1.18.1
+hist==2.12.1
+matplotlib==3.11.2
+rich==15.0.0
+pyarrow==26.0.1  # for load_parquet_events

@@ -11,7 +11,7 @@ export PICTURE_DIR="${STORE_DIR}/pictures"
 export MODELS_DIR="${STORE_DIR}/models"                 # saved models
 export TENSORBOARD_DIR="${STORE_DIR}/tensorboard"       # tensorboard logs
 export EVALUATION_DIR="${STORE_DIR}/evaluation"         # evaluation outputs
-
+export CONDOR_DIR="${STORE_DIR}/condor"                 # condor dst for repos
 # set to 1 to let setup.sh create the directories above (mkdir -p, safe to leave on)
 export CREATE_DIR=1
 
@@ -33,10 +33,31 @@ export VENV_ROOT="/data/dust/user/${USER}/pyenv_virtualenvs"  # directory contai
 export ML_ENV_CHOICE="ml_torch" # name of the virtualenv
 export ML_ENV="${ML_ENV_CHOICE}_${ML_SYSTEM}"
 
+# the python of every virtualenv is downloaded by uv, the system python is not used (see install_env.sh)
+# so every environment has its own python version, they do not need to be equal
+# HINT: the requirement files are pinned for these versions, a new version can need new pins
+export NAF_PYTHON_VERSION="3.9.25"      # python version of the naf training environment
+export MAXWELL_PYTHON_VERSION="3.9.25"  # python version of the maxwell training environment
+# uv needs a python to be installed with pip, this small virtualenv holds uv and nothing else
+# it is the only virtualenv that is created with the system python
+export SETUP_ENV="venv_setup"  # name of the setup virtualenv
+# where uv stores the downloaded pythons
+# HINT: the virtualenvs only link to these pythons, if the directory is deleted the virtualenvs are broken
+# the default of uv is the home directory, on naf this is AFS with a small quota
+export UV_PYTHON_INSTALL_DIR="${VENV_ROOT}/uv_python"
+
 # bbtt-export converts trained networks (pt) into graph representations (pt2), ready to be used by Analysis
 # problem can happen if a version mismatch happens between both frameworks
 # Analysis uses torch 2.80, while this DNN framework uses 2.5.1
 # export has its own environment for this compatibility purpose
 export EXPORT_TORCH_VERSION="2.8.0" # goal version for conversion
 export EXPORT_ENV="${ML_ENV_CHOICE}_export"  # name of the export virtualenv
+export EXPORT_PYTHON_VERSION="3.9.25" # python version of the environment
 export EXPORT_PYTHON="${VENV_ROOT}/${EXPORT_ENV}/bin/python" # link to python version of the environment
+
+# the statistical inference (jax, evermore) needs a newer python than naf has
+# ex. naf has python 3.9, the tools of the statistical inference need 3.13
+# so it has its own environment
+export STATISTICAL_INFERENCE_PYTHON_VERSION="3.13" # python version of the environment
+export STATISTICAL_INFERENCE_ENV="${ML_ENV_CHOICE}_statistical_inference"  # name of the statistical inference virtualenv
+export STATISTICAL_INFERENCE_PYTHON="${VENV_ROOT}/${STATISTICAL_INFERENCE_ENV}/bin/python" # link to python version of the environment
