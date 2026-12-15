@@ -16,6 +16,7 @@ BASE_COLUMNS = {
     "mask_at_least_2_bjet": "at_least_2_bjet_mask",
     "mask_di_tau": "di_tau_mask",
     "mask_di_bjet": "di_bjet_mask",
+    "channel_id": "channel_id",
 }
 
 
@@ -51,6 +52,8 @@ def convert_to_torch_columns(array: np.ndarray, features: dict[str, str]) -> dic
 
     # meta fields, weights and masks
     columns["event_id"] = torch.from_numpy(np.ascontiguousarray(array[BASE_COLUMNS["event_id"]], dtype=np.int64))
+    # small integer per event, int8 keeps the cache small
+    columns["channel_id"] = torch.from_numpy(np.ascontiguousarray(array[BASE_COLUMNS["channel_id"]], dtype=np.int8))
     for name in ("normalization_weights", "product_of_weights"):
         columns[name] = torch.from_numpy(np.ascontiguousarray(array[BASE_COLUMNS[name]], dtype=np.float32))
     for name in ("mask_at_least_1_bjet", "mask_at_least_2_bjet", "mask_di_tau", "mask_di_bjet"):

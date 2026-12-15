@@ -47,19 +47,19 @@ def create_era_caches(config, cache: DataCacher, k_fold: int, rebuild_cache: boo
             continue
 
         missing_features = {name: column for name, column in feature_columns.items() if name in missing}
-        if not missing_features:
-            # base columns are written with the first feature, so this is a broken file
-            raise ValueError(f"cache of era {era} misses the base columns {sorted(missing)}, rebuild it with --rebuild_cache")
+        missing_base = sorted(missing & set(BASE_COLUMNS))
 
-        # say what is built: the whole cache, or single features of a cache that already exists
-        # ex. 58 features + 7 base columns (event id, weights, masks) = 65 columns for a new cache
+        # say what is built: the whole cache, or single columns of a cache that already exists
+        # ex. 58 features + 8 base columns (event id, weights, masks, channel) = 66 columns for a new cache
+        # a base column that was added to BASE_COLUMNS later (ex. channel_id) is missing in older caches:
+        # the base columns are always read with the files, add_columns only writes the ones not stored yet
         if missing.issuperset(BASE_COLUMNS):
             logger_inst.info(
                 f"Cache of era {era} does not exist, building all {len(missing)} columns: "
                 f"{len(missing_features)} features and {len(BASE_COLUMNS)} base columns"
             )
         else:
-            logger_inst.info(f"Cache of era {era} misses {len(missing_features)} features, reading them: {sorted(missing_features)}")
+            logger_inst.info(f"Cache of era {era} misses columns, reading them: {sorted(missing_features) + missing_base}")
 
         # ---- read the missing columns from the raw files ----
         logger_inst.info(f"Start loading and filtering of data for era {era}")

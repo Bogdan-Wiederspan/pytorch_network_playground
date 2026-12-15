@@ -234,6 +234,31 @@ A training name stands for the best checkpoint of a member. With `--last_checkpo
 in their name too, so they do not overwrite the ones of the best checkpoint. A file is the one it is, the flag is
 reported and ignored. With `--resume` the flag continues a training where it stopped.
 
+### Kappa lambda as network input (pNN)
+By default the network gets κλ as an extra input (`DataConfig.physics_parameters` in `src/bbTT/configs/io_config.py`).
+Signal events get the κλ of their sample, background events a value drawn from the signal values in the batch.
+Every κλ point gets the same share of the signal in a batch (`balance_physics_parameter_points`).
+For a network without κλ input set the dict to empty:
+```bash
+bbtt-train -tn no_kl -sn no_kl -o "dataset_config.physics_parameters={}"
+```
+A κλ point can be left out of the training without removing it from the data: a signal sample that is in
+`dataset_pattern` but has no entry in `physics_parameters` is not trained on (training and validation), it stays in
+the cache and is evaluated. So all trainings share one cache and every model is evaluated on all κλ samples:
+```bash
+# train on kappa lambda = 0, 1 and 5, the sample with 2.45 (process id 21120) is only evaluated
+bbtt-train -tn kl_without_2p45 -sn kl_without_2p45 -o "dataset_config.physics_parameters={'kl': {21114: 0.0, 21101: 1.0, 21121: 5.0}}"
+```
+For a network without κλ input the same is done with a ratio of 0 in `sampler_config.sub_process_ratios`.
+
+`bbtt-evaluate` scores every event once per κλ hypothesis, by default at the values the network was trained on.
+`--kl` sets the hypotheses, ex. to include a left-out point:
+```bash
+bbtt-evaluate --checkpoint_src kl_without_2p45 --fold 0 --seed 100 --batch_size 4096 --kl 0 1 2.45 5
+```
+The `.pt2` export of such a network has κλ as third input, shape `(N, 1)`, the plain value (ex. `1.0` for the
+SM). The network scales it itself.
+
 ### Evaluate your model
 A trained model is saved in a checkpoint.
 To evaluate it on either "test", "training" or "validation" set use `bbtt-evaluate`.

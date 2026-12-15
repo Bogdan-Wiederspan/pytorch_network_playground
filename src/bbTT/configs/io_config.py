@@ -82,6 +82,8 @@ class DataConfig:
     # physics parameters the network is conditioned on (pNN), e.g. kappa lambda
     # signal events get the value of their process id, all other process types get random values drawn
     # from the signal value distribution within the batch. Empty dict = network without physics parameters
+    # a signal process id that is in dataset_pattern but not listed here is left out of the training and still
+    # evaluated, ex. drop 21120 to train without kappa lambda = 2.45 (evaluate it with bbtt-evaluate --kl 0 1 2.45 5)
     physics_parameters: dict[str, dict[int, float]] = field(
         default_factory=lambda: {
             "kl": {21114: 0.0, 21101: 1.0, 21120: 2.45, 21121: 5.0},  # name -> {process_id: value}

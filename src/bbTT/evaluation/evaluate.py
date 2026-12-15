@@ -141,6 +141,7 @@ def evaluate_model_on_fold(
             "normalization_weights",
             "product_of_weights",
             "evaluation_mask",
+            "channel_id",
         )
 
         num_targets = len(full_config.dataset_config.target_map.values())

@@ -117,6 +117,7 @@ def load_files_and_convert_to_numpy(
         "process_id",  # filtering of sub-phase spaces
         "event",  # event number used for k-fold splitting
         "normalization_weight",  # oversampling weight that defines the fraction within batch
+        "channel_id",  # analysis channel (1: etau, 2: mutau, 3: tautau), to split the evaluation by channel
     }
 
     # columns necessary for evaluation masks, the era specific b-tag score is added per file below

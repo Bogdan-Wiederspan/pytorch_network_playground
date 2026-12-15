@@ -627,8 +627,20 @@ def create_sampler(
         physics_parameter_process_type=dataset_config.physics_parameter_process_type,
     )
 
+    # processes of the physics parameter type without values in DataConfig.physics_parameters are not trained on
+    # they stay in the cache and are evaluated, ex. a kappa lambda point left out of the training of a pNN
+    # by removing its process id from DataConfig.physics_parameters, while its events are scored by bbtt-evaluate
+    left_out = []
     for uid in list(events.keys()):
         process_type, process_id = uid
+        if (
+            physics_parameter_map
+            and process_type == dataset_config.physics_parameter_process_type
+            and process_id not in physics_parameter_map
+        ):
+            del events[uid]
+            left_out.append(process_id)
+            continue
 
         logger_inst.debug(
             f"{kind}: Add {process_type} pid: {process_id}"
@@ -653,6 +665,12 @@ def create_sampler(
             process_type=process_type,
         )
         process_sampler.add_process_instance(process, randomize=True)
+
+    if left_out:
+        logger_inst.info(
+            f"{kind}: process ids {sorted(left_out)} of type '{dataset_config.physics_parameter_process_type}' have no "
+            "values in DataConfig.physics_parameters, they are left out of the sampler (still evaluated)"
+        )
 
     # extra kappa lambda points as mixtures of the simulated samples of this split, added before the
     # balancing so that every point (simulated or augmented) gets the same share of the batch
