@@ -32,24 +32,32 @@ Open `config.sh` and check:
 
 ## 3. Install the python environment (once per system)
 NAF and Maxwell have different GPU hardware and thus can run different CUDA builds.
-Each version has its own requirement file (`requirements_naf.txt`, `requirements_maxwell.txt`) and its own virtualenv (`${VENV_ROOT}/{ML_ENV_CHOICE}_<system>`).
+Each version has its own requirement file (`sandbox/requirements_naf.txt`, `sandbox/requirements_maxwell.txt`) and its own virtualenv (`${VENV_ROOT}/{ML_ENV_CHOICE}_<system>`).
 Run the install on each system you use; it detects the system from the hostname:
 
 ```bash
-# uses python3,
-bash install_venv.sh
-# OR when a specfic version is used
-bash install_venv.sh python3.11
+bash install_env.sh
 # OR with the system given explicitly (naf or maxwell)
-bash install_env.sh python3 maxwell
+bash install_env.sh maxwell
 ```
+
+The python of every virtualenv is downloaded by `uv` into `UV_PYTHON_INSTALL_DIR`, the system python is not used.
+Each environment has its own version in `config.sh` (`NAF_PYTHON_VERSION`, `MAXWELL_PYTHON_VERSION`,
+`EXPORT_PYTHON_VERSION`, `STATISTICAL_INFERENCE_PYTHON_VERSION`). `uv` itself lives in the small virtualenv
+`${VENV_ROOT}/${SETUP_ENV}`, the first call of `install_env.sh` creates it with the system python.
 
 The `.pt2` export needs the torch release of the framework that loads the model (`EXPORT_TORCH_VERSION` in
 `config.sh`). If the virtualenv of your system has another torch (naf), create the export virtualenv once as well.
-It is small (CPU torch, `requirements_export.txt`) and only used by `bbtt-export`:
+It is small (CPU torch, `sandbox/requirements_export.txt`) and only used by `bbtt-export`:
 
 ```bash
-bash install_env.sh python3 export
+bash install_env.sh export
+```
+
+The statistical inference via fastli needs python 3.13, naf only has 3.9, and so it has a separate virtualenv (`sandbox/requirements_statistical_inference.txt`) with the version `STATISTICAL_INFERENCE_PYTHON_VERSION` from `config.sh`.
+To install the environment use:
+```bash
+bash install_env.sh statistical_inference
 ```
 
 ## 4. Every new shell

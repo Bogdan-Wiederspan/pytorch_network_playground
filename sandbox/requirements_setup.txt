@@ -1,0 +1,3 @@
+# Environment that holds uv, created by install_env.sh on its first call with the system python.
+# uv only downloads the pythons of the other environments, packages are still installed by pip.
+uv==0.11.32
