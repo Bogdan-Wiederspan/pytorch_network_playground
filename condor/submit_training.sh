@@ -65,6 +65,13 @@ condor_quote() {
     printf "'%s'" "${arg}"
 }
 
+# --- machines that are never used
+# their CUDA setup is broken: a job starts there, stops at the first access to the GPU and writes no error
+# it then blocks the GPU until its runtime is over
+# ex. batchg002.desy.de: the log ends with "Initialize Model", after 3 h the job is held for its runtime
+# HINT: remove a machine from this list as soon as it works again, the list is not checked against the cluster
+excluded_machines=("batchg002.desy.de")
+
 # --- arguments
 gpus=1
 cpus=4
@@ -325,6 +332,14 @@ for arg in "${DNN_ROOT}" "${job_dir}" "${name}" ${train_args[@]+"${train_args[@]
     arguments+="$(condor_quote "${arg}") "
 done
 
+# build the requirement that keeps the jobs away from the excluded machines, one condition per machine
+# ex. two machines give: (Machine =!= "a.desy.de") && (Machine =!= "b.desy.de")
+# HINT: "=!=" is also true for a machine that does not publish its name, "!=" would be undefined there
+machine_requirements=""
+for machine in ${excluded_machines[@]+"${excluded_machines[@]}"}; do
+    machine_requirements+="${machine_requirements:+ && }(Machine =!= \"${machine}\")"
+done
+
 {
     echo "# created by condor/submit_training.sh"
     echo "executable      = ${job_dir}/run_training.sh"
@@ -340,6 +355,10 @@ done
     if [[ "${gpus}" -gt 0 ]]; then
         echo "request_gpus    = ${gpus}"
     fi
+    # HTCondor combines this line with its own requirements for GPU, memory and CPU
+    if [[ -n "${machine_requirements}" ]]; then
+        echo "requirements    = ${machine_requirements}"
+    fi
     # NAF specific: maximum runtime in seconds
     echo "+RequestRuntime = $((runtime * 3600))"
     # one job per line of members.txt
@@ -351,6 +370,7 @@ trap - ERR
 echo "[INFO] Job directory: ${job_dir}"
 echo "[INFO] Checkpoint name: ${model_name}, tensorboard name: ${name}"
 echo "[INFO] Jobs: ${#members[@]}, one per member of folds ${folds} and seeds ${seeds}"
+echo "[INFO] Excluded machines: ${excluded_machines[*]+${excluded_machines[*]}}"
 echo "[INFO] Request per job: ${gpus} GPU, ${cpus} CPU, ${memory} GB, ${runtime} h; train.py arguments: ${train_args[*]+${train_args[*]}}"
 
 if [[ "${dry_run}" == "1" ]]; then
