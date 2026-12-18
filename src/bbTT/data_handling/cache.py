@@ -15,6 +15,23 @@ if TYPE_CHECKING:
     from bbTT.configs.io_config import DataConfig
 
 
+def fold_file_path(root: pathlib.Path, era: str, fold: int, k_fold: int) -> pathlib.Path:
+    """
+    The one place that knows how the fold files of a data set are named.
+    The cache writes with it and the translators read with it, see ``loading/loader.py``.
+
+    Args:
+        root (pathlib.Path): Directory of the data set, ex. ``$CACHE_DIR/<hash>``.
+        era (str): Era name, ex. "24".
+        fold (int): Fold the events belong to, ``event_id % k_fold``.
+        k_fold (int): Number of folds.
+
+    Returns:
+        pathlib.Path: File of this era and fold, ex. ``<root>/24/k5_fold0.pt``.
+    """
+    return root / era / f"k{k_fold}_fold{fold}.pt"
+
+
 class BaseCacher:
     def __init__(self, config):
         self.config = config
@@ -54,7 +71,7 @@ class DataCacher(BaseCacher):
         Returns:
             pathlib.Path: File of this era and fold, ex. ``<hash>/24/k5_fold0.pt``.
         """
-        return self.path / era / f"k{k_fold}_fold{fold}.pt"
+        return fold_file_path(self.path, era, fold, k_fold)
 
     def load_fold(self, era: str, fold: int, k_fold: int) -> dict[tuple[str, int], dict[str, torch.Tensor]]:
         """

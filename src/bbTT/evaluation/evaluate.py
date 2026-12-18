@@ -16,6 +16,7 @@ from bbTT.checkpoint.paths import member_name, resolve_checkpoints
 # personal imports
 from bbTT.data_handling import io
 from bbTT.data_handling.io import era_merging
+from bbTT.data_handling.loading.loader import TRANSLATOR_REGISTRY
 from bbTT.data_handling.preprocessing import k_fold
 from bbTT.models.utils.append_layers import HEAD_CHOICE
 from bbTT.monitoring.logger.logger import get_logger
@@ -163,8 +164,12 @@ def run(args: argparse.Namespace) -> int:
     data and save the scores. The tool parses before it imports this module, so the help and argument
     errors do not wait for torch.
 
+    The data is the own cache of the checkpoint, or a foreign data set (``--data_src``). It is read through
+    a translator (``--translator``), see ``data_handling/loading/loader.py``.
+
     Args:
-        args (argparse.Namespace): Arguments of ``bbTT.tools.evaluate.build_parser``.
+        args (argparse.Namespace): Arguments of ``bbTT.tools.evaluate.build_parser``. The translators are
+            already registered, the tool calls ``load_translators`` to check ``--translator``.
 
     Returns:
         int: Exit code, 0 on success.
@@ -186,6 +191,22 @@ def run(args: argparse.Namespace) -> int:
     # that is too much here, so their logger only shows info and above
     era_merging.logger_inst.setLevel(logging.INFO)
 
+    # ---- which data is evaluated ----
+    # the translator reads the folds, the default "identity" translates nothing
+    # without --data_src the own cache of the checkpoint is read, with it a foreign data set
+    translator_cls = TRANSLATOR_REGISTRY[args.translator]
+    if args.translator != "identity" or args.data_src is not None:
+        logger_inst.info(f"data is read by translator '{args.translator}' from {args.data_src or 'the own cache of the checkpoint'}")
+        # HINT: the split is the same rule on every data set, but not the same events
+        # the test fold is event_id % k_fold, this always holds
+        # training and validation are split by position inside every era, fold and process
+        # ex. swapped columns on the own cache keep the events of the training, another dataset does not
+        if {"training", "validation"} & set(args.evaluate_on):
+            logger_inst.warning(
+                "training and validation follow the split rule of the checkpoint. They are the events of the "
+                "training only if the data holds the same events in the same order as the cache of the training."
+            )
+
     # only the folds that are evaluated are loaded, and they are kept as long as the next checkpoint needs the same data
     # ex. the seeds of one fold share their events, the next fold loads its own
     loaded_events = {}
@@ -195,8 +216,9 @@ def run(args: argparse.Namespace) -> int:
 
         # every member is evaluated by its own checkpoint, fold and seed are the ones the checkpoint was trained with
         model_inst, full_config, fold, seed = rebuild_checkpoint_information(source)
-        # is part of the name so everybody nows which data was used to train the network
-        used_data_hash = full_config.dataset_config.content_hash()
+        # is part of the name so everybody knows which data the network was evaluated on
+        # the hash stands for the own cache of the checkpoint, everything else is named by the user
+        data_name = args.data_name or full_config.dataset_config.content_hash()
         torch.manual_seed(seed)
         np.random.seed(seed)
 
@@ -219,11 +241,15 @@ def run(args: argparse.Namespace) -> int:
             logger_inst.info(f"data of fold {fold} is still loaded")
         if "test" in args.evaluate_on and "test" not in loaded_events:
             logger_inst.info(f"\n----- load test data of fold {fold} -----")
-            loaded_events["test"] = io.load_test_events(full_config.dataset_config, fold_split_coordinator)
+            loaded_events["test"] = io.load_test_events(
+                full_config.dataset_config, fold_split_coordinator, translator_cls=translator_cls, source=args.data_src
+            )
         if {"training", "validation"} & (set(args.evaluate_on) - set(loaded_events)):
             logger_inst.info(f"\n----- load training and validation data of fold {fold} -----")
             # training and validation come out of the same files, so they are loaded together
-            split_events = io.load_split_events(full_config.dataset_config, fold_split_coordinator)
+            split_events = io.load_split_events(
+                full_config.dataset_config, fold_split_coordinator, translator_cls=translator_cls, source=args.data_src
+            )
             for split in ("training", "validation"):
                 # keep only what is evaluated, the other split would just fill the memory
                 if split in args.evaluate_on:
@@ -236,7 +262,7 @@ def run(args: argparse.Namespace) -> int:
         for split_idx, evaluate_on in enumerate(args.evaluate_on, start=1):
             logger_inst.info(f"\n----- evaluate {evaluate_on} ({split_idx}/{len(args.evaluate_on)}) -----")
             # the name says: on which data, which model, evaluated on which split; -s_dst only chooses the directory
-            path = save_dir / f"{used_data_hash}_{model_name}_{evaluate_on}.pt"
+            path = save_dir / f"{data_name}_{model_name}_{evaluate_on}.pt"
 
             evaluated_data = evaluate_model_on_fold(
                 model_inst=model_inst,

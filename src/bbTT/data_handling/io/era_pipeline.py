@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pathlib
+
 import torch
 
 from bbTT.data_handling.cache import DataCacher
@@ -7,6 +9,7 @@ from bbTT.data_handling.io.era_merging import merge_era_events
 from bbTT.data_handling.io.find_datasets import structure_datasets_after_eras
 from bbTT.data_handling.io.tensor_conversion import BASE_COLUMNS, combine_evaluation_mask, convert_to_torch_columns
 from bbTT.data_handling.io.uid_streaming import stream_events_by_uid
+from bbTT.data_handling.loading.loader import LoaderTranslator
 from bbTT.monitoring.logger.logger import get_logger
 
 logger_inst = get_logger(__name__)
@@ -102,15 +105,47 @@ def create_era_caches(config, cache: DataCacher, k_fold: int, rebuild_cache: boo
         del fold_events
 
 
-def load_unit(config, cache: DataCacher, era: str, fold: int, k_fold: int) -> dict[tuple[str, int], dict[str, torch.Tensor]]:
+def prepare_translator(
+    config,
+    k_fold: int,
+    translator_cls: type[LoaderTranslator],
+    source: pathlib.Path | None,
+    save_cache: bool,
+    rebuild_cache: bool,
+) -> LoaderTranslator:
     """
-    Load one fold of one era from the cache and bring it into the event layout of the pipeline:
+    Create the translator the events are read with. If the own cache is the data set, it is completed first.
+
+    Args:
+        config (DataConfig): Dataset configuration.
+        k_fold (int): Number of folds.
+        translator_cls (type[LoaderTranslator]): Class of the translator, ``LoaderTranslator`` itself translates nothing.
+        source (pathlib.Path | None): Directory of a foreign data set. None stands for the own cache of *config*.
+        save_cache (bool): Unused, the cache is always written.
+        rebuild_cache (bool): Build the own cache of the configured eras from scratch.
+
+    Returns:
+        LoaderTranslator: Translator that reads from *source*, without a *source* from the own cache.
+    """
+    # without a source the own cache of the config is the data set
+    # missing eras and columns are built first, so the translator finds every file
+    # a given source is a foreign data set, it is only read and never built or changed
+    if source is None:
+        cache = DataCacher(config=config)
+        create_era_caches(config=config, cache=cache, k_fold=k_fold, save_cache=save_cache, rebuild_cache=rebuild_cache)
+        source = cache.path
+    return translator_cls(source)
+
+
+def load_unit(config, translator: LoaderTranslator, era: str, fold: int, k_fold: int) -> dict[tuple[str, int], dict[str, torch.Tensor]]:
+    """
+    Load one fold of one era through *translator* and bring it into the event layout of the pipeline:
     the feature columns are stacked to "continuous" and "categorical" and the evaluation mask is built.
     Events with a NaN in a configured feature are only marked in "has_nan", see ``drop_nan_events``.
 
     Args:
         config (DataConfig): Dataset configuration, provides the features and their order.
-        cache (DataCacher): Cache to map the fold from.
+        translator (LoaderTranslator): Reads the fold from its data set, the own cache or a foreign one.
         era (str): Era name.
         fold (int): Fold to load.
         k_fold (int): Number of folds.
@@ -118,12 +153,44 @@ def load_unit(config, cache: DataCacher, era: str, fold: int, k_fold: int) -> di
     Returns:
         dict[tuple[str, int], dict[str, torch.Tensor]]: {uid: {key: tensor}} with "continuous" [N, F],
             "categorical" [N, C], "evaluation_mask", "has_nan" and the base columns, see BASE_COLUMNS.
+
+    Raises:
+        ValueError: If the data set misses a feature of *config* or a base column.
     """
-    logger_inst.debug(f"Loading era {era} fold {fold} from: {cache.fold_path(era, fold, k_fold)}")
-    stored = cache.load_fold(era, fold, k_fold)
+    logger_inst.debug(f"Loading era {era} fold {fold} from: {translator.source}")
+    stored = translator.load_fold(era, fold, k_fold)
+
+    # the columns the pipeline works with, all other columns of the data set are not touched
+    needed = (*config.continuous_features, *config.categorical_features, *BASE_COLUMNS)
 
     events = {}
+    num_stored = 0
+    num_in_fold = 0
     for uid, columns in stored.items():
+        # ---- check the columns ----
+        # the own cache is completed before it is loaded, so this only hits a foreign data set
+        # a foreign data set is never completed, the missing column has to be solved in its translator
+        missing = [name for name in needed if name not in columns]
+        if missing:
+            raise ValueError(
+                f"{uid} of era {era} fold {fold} in {translator.source} misses the columns {missing}. "
+                f"A column with another name needs an entry in 'rename' of {type(translator).__name__}."
+            )
+        columns = {name: columns[name] for name in needed}
+
+        # ---- keep only the events of the fold ----
+        # a fold file of the own cache holds exactly these events, so nothing happens there
+        # a foreign data set can return all its events for every fold, here the right ones are picked
+        # HINT: this runs before the split into training and validation, the split counts positions inside the fold
+        in_fold = columns["event_id"] % k_fold == fold
+        num_stored += len(in_fold)
+        if not in_fold.all():
+            columns = {name: tensor[in_fold] for name, tensor in columns.items()}
+        # a small process can have no event in a fold, such a uid is skipped like it is not written to the own cache
+        if len(columns["event_id"]) == 0:
+            continue
+        num_in_fold += len(columns["event_id"])
+
         # stack the single columns in config order, this reads them from the file into RAM
         unit = {
             "continuous": torch.stack([columns[f] for f in config.continuous_features], dim=1),
@@ -138,6 +205,9 @@ def load_unit(config, cache: DataCacher, era: str, fold: int, k_fold: int) -> di
         # so another feature list, with other NaN events, does not move events between training and validation
         unit["has_nan"] = torch.isnan(unit["continuous"]).any(dim=1) | torch.isnan(unit["categorical"]).any(dim=1)
         events[uid] = unit
+
+    if num_in_fold != num_stored:
+        logger_inst.debug(f"era {era} fold {fold}: kept {num_in_fold} of {num_stored} events, the others belong to other folds")
     return events
 
 
@@ -186,11 +256,14 @@ def load_and_merge_eras(config, cache: DataCacher, k_fold: int) -> dict[str, tor
     Returns:
         dict[tuple[str, int], dict[str, torch.Tensor]]: Merged events, tensors fully in RAM.
     """
+    # the own cache is read like every data set, through a translator that translates nothing
+    translator = LoaderTranslator(cache.path)
+
     units = {}
     for era in config.ordered_eras:
         logger_inst.info(f"Loading cached data for era {era}")
         for fold in range(k_fold):
-            unit = load_unit(config, cache, era=era, fold=fold, k_fold=k_fold)
+            unit = load_unit(config, translator, era=era, fold=fold, k_fold=k_fold)
             units[(era, fold)] = drop_nan_events(unit, name=f"era {era} fold {fold}")
     logger_inst.info("Merging eras and folds")
     logger_inst.memory("Memory before merge:")
@@ -218,7 +291,14 @@ def get_data(config, k_fold: int, save_cache: bool = False, rebuild_cache: bool 
     return load_and_merge_eras(config=config, cache=cache, k_fold=k_fold)
 
 
-def load_split_events(config, fold_split_coordinator, save_cache: bool = False, rebuild_cache: bool = False) -> dict[str, dict]:
+def load_split_events(
+    config,
+    fold_split_coordinator,
+    save_cache: bool = False,
+    rebuild_cache: bool = False,
+    translator_cls: type[LoaderTranslator] = LoaderTranslator,
+    source: pathlib.Path | None = None,
+) -> dict[str, dict]:
     """
     Load the events for one fold of the cross-validation, already split into training and validation.
     Only the folds that are needed are read: the test fold is opened for its weights, its features are never kept.
@@ -226,20 +306,26 @@ def load_split_events(config, fold_split_coordinator, save_cache: bool = False, 
     Every file (one era, one fold) is split on its own, see ``FoldAndSplitCoordinator.split_unit``.
     The parts are merged in chronological era order and ascending fold order.
 
+    The defaults read the own cache of *config*. With *source* a foreign data set is read through *translator_cls*.
+    HINT: on a foreign data set the split is the same rule, not the same events. Training and validation are
+    the events of the training only if the data set holds the same events in the same order as the own cache.
+
     Args:
         config (DataConfig): Dataset configuration.
         fold_split_coordinator (FoldAndSplitCoordinator): Provides the number of folds, the test fold and the split.
         save_cache (bool): Unused, the cache is always written.
         rebuild_cache (bool): Build the cache of the configured eras from scratch.
+        translator_cls (type[LoaderTranslator]): Translator the folds are read with. Defaults to ``LoaderTranslator``,
+            which translates nothing.
+        source (pathlib.Path | None): Directory of a foreign data set, it is only read. Defaults to None, the own cache.
 
     Returns:
         dict[str, dict]: "training" and "validation" hold {uid: {key: tensor}} with all columns of ``load_unit``.
             "test" holds per uid only "normalization_weights", "product_of_weights" and "evaluation_mask",
             which is what ``WeightAggregator`` needs to sum over all events of a process.
     """
-    cache = DataCacher(config=config)
     k_fold, test_fold = fold_split_coordinator.k_fold, fold_split_coordinator.current_fold
-    create_era_caches(config=config, cache=cache, k_fold=k_fold, save_cache=save_cache, rebuild_cache=rebuild_cache)
+    translator = prepare_translator(config, k_fold, translator_cls, source, save_cache=save_cache, rebuild_cache=rebuild_cache)
 
     # ---- test fold ----
     # the sums over all events of a process include the test fold, so its weights are needed
@@ -248,7 +334,7 @@ def load_split_events(config, fold_split_coordinator, save_cache: bool = False, 
     logger_inst.info(f"Loading the weights of test fold {test_fold}")
     test_units = {}
     for era in config.ordered_eras:
-        unit = drop_nan_events(load_unit(config, cache, era=era, fold=test_fold, k_fold=k_fold), name=f"era {era} fold {test_fold}")
+        unit = drop_nan_events(load_unit(config, translator, era=era, fold=test_fold, k_fold=k_fold), name=f"era {era} fold {test_fold}")
         test_units[era] = {
             uid: {key: columns[key] for key in ("normalization_weights", "product_of_weights", "evaluation_mask")}
             for uid, columns in unit.items()
@@ -263,7 +349,7 @@ def load_split_events(config, fold_split_coordinator, save_cache: bool = False, 
         for fold in range(k_fold):
             if fold == test_fold:
                 continue
-            unit = load_unit(config, cache, era=era, fold=fold, k_fold=k_fold)
+            unit = load_unit(config, translator, era=era, fold=fold, k_fold=k_fold)
 
             num_nan_per_uid = {}
             for uid in list(unit.keys()):
@@ -297,25 +383,35 @@ def load_split_events(config, fold_split_coordinator, save_cache: bool = False, 
     return split_events
 
 
-def load_test_events(config, fold_split_coordinator, save_cache: bool = False, rebuild_cache: bool = False) -> dict[tuple[str, int], dict[str, torch.Tensor]]:
+def load_test_events(
+    config,
+    fold_split_coordinator,
+    save_cache: bool = False,
+    rebuild_cache: bool = False,
+    translator_cls: type[LoaderTranslator] = LoaderTranslator,
+    source: pathlib.Path | None = None,
+) -> dict[tuple[str, int], dict[str, torch.Tensor]]:
     """
     Load the test fold of one fold of the cross-validation with all columns. Only the test fold is read.
+    The defaults read the own cache of *config*. With *source* a foreign data set is read through *translator_cls*.
 
     Args:
         config (DataConfig): Dataset configuration.
         fold_split_coordinator (FoldAndSplitCoordinator): Provides the number of folds and the test fold.
         save_cache (bool): Unused, the cache is always written.
         rebuild_cache (bool): Build the cache of the configured eras from scratch.
+        translator_cls (type[LoaderTranslator]): Translator the folds are read with. Defaults to ``LoaderTranslator``,
+            which translates nothing.
+        source (pathlib.Path | None): Directory of a foreign data set, it is only read. Defaults to None, the own cache.
 
     Returns:
         dict[tuple[str, int], dict[str, torch.Tensor]]: {uid: {key: tensor}} of the test fold over all configured eras.
     """
-    cache = DataCacher(config=config)
     k_fold, test_fold = fold_split_coordinator.k_fold, fold_split_coordinator.current_fold
-    create_era_caches(config=config, cache=cache, k_fold=k_fold, save_cache=save_cache, rebuild_cache=rebuild_cache)
+    translator = prepare_translator(config, k_fold, translator_cls, source, save_cache=save_cache, rebuild_cache=rebuild_cache)
 
     units = {}
     for era in config.ordered_eras:
-        unit = load_unit(config, cache, era=era, fold=test_fold, k_fold=k_fold)
+        unit = load_unit(config, translator, era=era, fold=test_fold, k_fold=k_fold)
         units[era] = drop_nan_events(unit, name=f"era {era} fold {test_fold}")
     return merge_era_events(units)

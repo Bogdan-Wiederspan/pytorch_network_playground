@@ -215,3 +215,9 @@ config.sh
 
 # Claude
 .claude
+
+# personal translators of foreign data sets, only the general code and the example are part of the repo
+src/bbTT/data_handling/loading/*.py
+!src/bbTT/data_handling/loading/__init__.py
+!src/bbTT/data_handling/loading/loader.py
+!src/bbTT/data_handling/loading/identity.py

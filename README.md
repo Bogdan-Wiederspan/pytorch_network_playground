@@ -246,6 +246,46 @@ bbtt-evaluate --checkpoint_src my_first_run --fold 0,1,2 --seed 100 --evaluate_o
 `--fold`, `--seed` and `--evaluate_on` accept comma separated lists, e.g. `--fold 0,1,2`. `--num_threads` limits the torch
 threads if the machine is shared.
 
+#### Evaluate on a foreign data set
+By default a checkpoint is evaluated on its own cache. `--data_src` names another data set instead, a directory:
+a relative path is looked up in `${CACHE_DIR}`, an absolute path is used as is. A foreign data set is only read,
+nothing is built or changed in it. The data hash in the file name is replaced by `--data_name`, which is required then.
+
+```bash
+bbtt-evaluate --checkpoint_src my_first_run --fold 0,1,2 --seed 100 --batch_size 4096 --data_src other_set --data_name other  # -> ${EVALUATION_DIR}/other_my_first_run_fold0_seed100_test.pt, ...
+```
+The data is read through a translator (`--translator`, default `identity`). A translator loads one fold of one era and
+returns it in the layout of the own cache, `{uid: {column: tensor}}` with the column names of this framework.
+The pipeline does the rest the same way for every data set:
+
+- the data set must hold every feature of the checkpoint config and the base columns (`event_id`,
+  `normalization_weights`, `product_of_weights`, `mask_at_least_1_bjet`, `mask_at_least_2_bjet`, `mask_di_tau`,
+  `mask_di_bjet`), a missing column is an error that names it. Other columns are ignored.
+- only the events with `event_id % k_fold == fold` are kept, so a translator may return all events for every fold.
+- the features are stacked in the order of the config, events with NaN are dropped and the evaluation mask is built.
+
+`identity` translates nothing: it reads `<data_src>/<era>/k<k_fold>_fold<fold>.pt`, the layout of the own cache.
+An own translator is a file in `src/bbTT/data_handling/loading/`. Copy `identity.py`, it is the example:
+
+```python
+@register_translator("my_set")
+class MySetTranslator(LoaderTranslator):
+    rename = {"b1_px": "bjet1_px", "evt": "event_id"}  # name in the data set -> name in this framework
+```
+`rename` is enough when the data set has the layout of the own cache and only columns are named differently.
+For everything else overwrite `load_fold(era, fold, k_fold)`, e.g. another file layout or columns that are calculated.
+Every file in that directory is imported by `bbtt-evaluate`, so the translator is found by its name.
+The files are ignored by git, except `loader.py` (template and registry) and `identity.py`.
+
+```bash
+bbtt-evaluate --checkpoint_src my_first_run --fold 0 --seed 100 --batch_size 4096 --translator my_set --data_src /abs/dir/set --data_name my_set
+bbtt-evaluate --checkpoint_src my_first_run --fold 0 --seed 100 --batch_size 4096 --translator swap_bjets --data_name swapped_bjets  # no --data_src: the own cache, read through the translator
+```
+The split is the same rule on every data set: the test fold is `event_id % k_fold`, the other events are split into
+training and validation by their position inside every era, fold and process. On a foreign data set `training` and
+`validation` are the events of the training only if it holds the same events in the same order as the own cache,
+e.g. swapped columns. With other datasets they are just the same shares, the network has seen none of these events.
+
 ### Export to .pt2
 
 Export a checkpoint to torch-export (`.pt2`) with a dynamic batch dimension.

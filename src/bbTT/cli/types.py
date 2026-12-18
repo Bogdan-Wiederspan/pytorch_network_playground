@@ -82,6 +82,28 @@ def comma_separated(item_type: Callable[[str], object], allowed: tuple = ()) -> 
     return parse
 
 
+def input_dir_in_cache_dir(value: str) -> pathlib.Path:
+    """
+    Resolve the directory of a data set that is read: a relative path is looked up inside ``CACHE_DIR``,
+    an absolute path is taken as is. The directory must exist, nothing is ever created for an input.
+
+    Args:
+        value (str): Raw command line value.
+
+    Returns:
+        pathlib.Path: Resolved, existing directory.
+
+    Raises:
+        argparse.ArgumentTypeError: If the resolved path is no existing directory.
+    """
+    path = pathlib.Path(value)
+    if not path.is_absolute():
+        path = pathlib.Path(os.environ["CACHE_DIR"]) / path
+    if not path.is_dir():
+        raise argparse.ArgumentTypeError(f"directory does not exist: {path}")
+    return path
+
+
 def output_dir_in_evaluation_dir(value: str) -> pathlib.Path:
     """
     Resolve the directory the scores are saved in: a relative path is placed inside ``EVALUATION_DIR``

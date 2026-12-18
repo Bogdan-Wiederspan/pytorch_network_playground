@@ -55,6 +55,13 @@ def cache(parser: argparse.ArgumentParser) -> None:
     flags.save_cache(parser)
 
 
+def data_source(parser: argparse.ArgumentParser) -> None:
+    """``--translator``, ``--data_src`` and ``--data_name``: which data is evaluated, how it is read and how it is named."""
+    flags.translator(parser)
+    flags.data_src(parser)
+    flags.data_name(parser)
+
+
 def scan_sources(parser: argparse.ArgumentParser) -> None:
     """``--scan``, ``--point`` and ``--file``: the three sources of scan points, at least one is needed."""
     flags.scan(parser)

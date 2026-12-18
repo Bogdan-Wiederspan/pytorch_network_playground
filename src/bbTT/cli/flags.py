@@ -97,6 +97,33 @@ def current(target: Target) -> None:
     target.add_argument("--current", action="store_true", help="Use the DataConfig as it is in the code right now.")
 
 
+def data_name(target: Target) -> None:
+    target.add_argument(
+        "--data_name",
+        metavar="NAME",
+        default=None,
+        help=(
+            "Name of the evaluated data in the score files, it takes the place of the data hash: "
+            "<data name>_<checkpoint name>_<split>.pt. Required with --translator or --data_src. "
+            "(default: the data hash of the checkpoint)"
+        ),
+    )
+
+
+def data_src(target: Target) -> None:
+    target.add_argument(
+        "--data_src",
+        type=types.input_dir_in_cache_dir,
+        metavar="DIR",
+        default=None,
+        help=(
+            "Directory of a foreign data set that is evaluated instead of the cache of the checkpoint. A relative "
+            "path is looked up in CACHE_DIR, an absolute path is used as is. It is only read, nothing is built or "
+            "changed. --translator says how it is read. (default: the cache of the checkpoint)"
+        ),
+    )
+
+
 def delete(target: Target) -> None:
     target.add_argument("--delete", action="store_true", help="Really delete the listed candidates (after a confirmation); without it nothing is deleted.")
 
@@ -435,6 +462,19 @@ def tool(target: Target) -> None:
 
 def tools(target: Target) -> None:
     target.add_argument("--tools", action="store_true", help="The tools: which groups and flags each one takes.")
+
+
+def translator(target: Target) -> None:
+    target.add_argument(
+        "--translator",
+        metavar="NAME",
+        default="identity",
+        help=(
+            "Translator the data is read with: it brings a data set into the layout and the column names of the "
+            "own cache, e.g. by renaming columns. 'identity' translates nothing. Translators live in "
+            "data_handling/loading, one file each, identity.py is the example. (default: identity)"
+        ),
+    )
 
 
 def unprotect(target: Target) -> None:
