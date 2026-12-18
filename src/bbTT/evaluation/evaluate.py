@@ -93,6 +93,33 @@ def hypothesis_key(hypothesis: tuple[float, ...]) -> float | tuple[float, ...]:
     return hypothesis[0] if len(hypothesis) == 1 else hypothesis
 
 
+def invariant_mass_from_inputs(
+    continuous: torch.Tensor,
+    continuous_features: Sequence[str],
+    system: str = "htthbb",
+) -> torch.Tensor | None:
+    """
+    Invariant mass of the four-vector input *system* (features "<system>_e", "_px", "_py", "_pz"),
+    ex. "htthbb" is the reconstructed di-Higgs system. The inputs are not standardized yet, so the
+    mass is in GeV. Events without the system carry the dummy four-vector 0 and get mass 0.
+
+    Args:
+        continuous (torch.Tensor): Continuous inputs [N, F] in the order of *continuous_features*.
+        continuous_features (Sequence[str]): Names of the continuous features.
+        system (str, optional): Prefix of the four-vector features. Defaults to "htthbb".
+
+    Returns:
+        torch.Tensor | None: Mass per event [N] as float32, None if a component is not an input.
+    """
+    components = [f"{system}_{kin}" for kin in ("e", "px", "py", "pz")]
+    if not set(components).issubset(continuous_features):
+        return None
+    # float64, E^2 - p^2 cancels strongly for boosted systems
+    e, px, py, pz = (continuous[:, continuous_features.index(c)].double() for c in components)
+    # clamp: rounding can make E^2 - p^2 slightly negative for (almost) massless systems
+    return torch.sqrt(torch.clamp(e**2 - (px**2 + py**2 + pz**2), min=0.0)).float()
+
+
 def evaluate_model_on_fold(
     events: dict[torch.Tensor],
     model_inst: torch.nn.Module,
@@ -154,6 +181,11 @@ def evaluate_model_on_fold(
                 f"Head {head!r} is already activated, but last_activation_fn='{last_activation_fn}' was requested. "
                 "Use 'identity' or the 'logits' head to avoid a double activation."
             )
+        # reconstructed di-Higgs mass, saved as "mhh" next to the scores, ex. to plot the scores against it
+        continuous_features = list(full_config.dataset_config.continuous_features)
+        if not {f"htthbb_{kin}" for kin in ("e", "px", "py", "pz")}.issubset(continuous_features):
+            logger_inst.info("The htthbb four-vector is not an input of this network, the scores are saved without 'mhh'")
+
         hypotheses = physics_parameter_hypotheses(full_config.dataset_config, physics_parameter_values)
         if hypotheses is not None:
             logger_inst.info(
@@ -226,6 +258,9 @@ def evaluate_model_on_fold(
             dnn_scores[fold][uid] = {"scores": uid_scores}
             for column in columns_to_save:
                 dnn_scores[fold][uid][column] = events[uid][column]
+            mhh = invariant_mass_from_inputs(events[uid]["continuous"], continuous_features)
+            if mhh is not None:
+                dnn_scores[fold][uid]["mhh"] = mhh
 
         return dnn_scores
 
