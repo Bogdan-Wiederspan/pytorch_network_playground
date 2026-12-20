@@ -53,7 +53,6 @@ class SamplerConfig:
         "categorical",
         "targets",
         "product_of_weights",
-        "evaluation_space_mask",
     )  # which attributes the sampler samples
 
     largest_remainder_rounding_config: LargestRemainderRoundingConfig = field(default_factory=LargestRemainderRoundingConfig) # noqa
