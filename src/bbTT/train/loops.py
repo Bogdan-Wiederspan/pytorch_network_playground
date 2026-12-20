@@ -278,15 +278,10 @@ class TrainingLoop(BaseLoop):
         logits = model_inst(categorical_inputs=categorical, continuous_inputs=continuous)
 
         # ---- undo the oversampling of the batch ----
-        # divide the event weights by the composition weights before the yields are built
-        # the sampler draws a process by its cross section, and product_of_weights holds the cross section again
-        # without the division a process with heavy events counts twice in a yield
-        # and the mix of the processes in a batch is another one than in a full pass
-        # ex. a process with 100000 events and 50 expected events per batch: one drawn event stands for 2000 events
-        # HINT: the division is correct up to one common factor (the batch size)
-        # the yield calculator divides by the sum of the weights, so this factor drops out
-        # HINT: composition_weights has shape [event, 1] and product_of_weights has shape [event]
-        # without the reshape the division would broadcast to [event, event]
+        # the sampler draws processes by their normalization weight, so heavy processes show up more often
+        # product_of_weights holds the normalization weight too, so it would count twice
+        # dividing by the composition weight removes how often a process is drawn
+        # the loss expects weights of the unsampled space
         yield_weights = events["product_of_weights"] / events["composition_weights"].reshape(-1)
 
         # loss expects binned probabilities, monitor expect unbinned probabilities
@@ -294,7 +289,6 @@ class TrainingLoop(BaseLoop):
             prediction=model_inst.head(self.yield_head_name(model_inst), logits),
             truth=targets,
             product_of_weights=yield_weights,
-            evaluation_mask=events["evaluation_space_mask"],
         )
 
         loss.backward()
@@ -361,7 +355,7 @@ class ValidationLoop(BaseLoop):
         collected_data = {
             "targets": [],
             "sample_weights": [],
-            "post_relative_weights": [],
+            "composition_weights": [],
             "process_id": [],
             "logits": []
         }
@@ -375,7 +369,6 @@ class ValidationLoop(BaseLoop):
                 batch_size=self.batch_size, sample_from=sample_columns, device=device
             ):
                 # hold data for current dataset, saved in loop to avoid memory issues
-                current_process = sampler_inst.registry[uid]
                 logits = model_inst(categorical_inputs=events.pop("categorical"), continuous_inputs=events.pop("continuous"))
 
                 num_events = logits.shape[0]
@@ -387,10 +380,8 @@ class ValidationLoop(BaseLoop):
 
                 # batch share divided by process size: summed over the full pass each process
                 # weighs exactly as much as in a training batch, see Process.per_event_composition_weight
-                collected_data["post_relative_weights"].append(
-                    current_process.per_event_composition_weight(num_events, denominator=len(current_process)
-                    ).to(device)
-                )
+                # the weight is delivered with the events, see Process.gather
+                collected_data["composition_weights"].append(events.pop("composition_weights"))
 
                 collected_data["process_id"].append(
                     torch.full((num_events, 1), uid[1], device=device)
@@ -444,14 +435,14 @@ class ValidationLoop(BaseLoop):
         loss = loss_fn_inst(
             tensors["logits"],
             tensors["targets"],
-            tensors["post_relative_weights"],
+            tensors["composition_weights"],
         )
         return {
             "loss": loss,
             "predictions": model_inst.probabilities(tensors["logits"]),
             "targets": tensors["targets"],
             "event_weights": tensors["product_of_weights"],
-            "composition_weights": tensors["post_relative_weights"],
+            "composition_weights": tensors["composition_weights"],
         }
 
     @register_loop(loss="signal_efficiency")
@@ -466,7 +457,7 @@ class ValidationLoop(BaseLoop):
         *args,
         **kwargs,
     ):
-        loss_columns = {"product_of_weights", "evaluation_space_mask"}
+        loss_columns = {"product_of_weights"}
         to_sample_columns = self.necessary_columns.union(loss_columns).union(sample_columns)
 
         tensors = self.collect_from_generators(
@@ -482,13 +473,12 @@ class ValidationLoop(BaseLoop):
             model_inst.head(self.yield_head_name(model_inst), tensors["logits"]),
             tensors["targets"].reshape(self.target_shape),
             tensors["product_of_weights"],
-            tensors["evaluation_space_mask"],
-            # TODO  sampler weight is not used, but maybe should ?
         )
+        # the monitoring gets the same event weights as the loss, like in the cross entropy loop
         return {
             "loss": loss,
             "predictions": model_inst.probabilities(tensors["logits"]),
             "targets": tensors["targets"],
-            "event_weights": tensors["sample_weights"],
-            "composition_weights": tensors["post_relative_weights"],
+            "event_weights": tensors["product_of_weights"],
+            "composition_weights": tensors["composition_weights"],
         }

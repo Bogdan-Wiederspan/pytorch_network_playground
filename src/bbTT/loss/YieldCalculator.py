@@ -9,15 +9,27 @@ if TYPE_CHECKING:
 
 
 class YieldCalculator:
-    def __init__(self, sampler_inst: ProcessSampler, training: bool = True) -> None:
-        # HINT: training changes nothing anymore, a batch and a full pass use the same transfer factor
-        self.training = training
-        self.total_product_of_weights = sampler_inst.weights_aggregator_inst("product", "whole")
+    def __init__(self, sampler_inst: ProcessSampler) -> None:
+        """
+        The YieldCalculator does two things:
+        1. Calculation of the signal and background yield.
+        2. Calculate the transfer factor which moves the yield of a batch to the evaluation space.
+
+        The first happens in _compute_yield, signal_yield, background_yield_combined and background_yield_per_type.
+        The second happens in _compute_transfer_factor, which is called by _compute_yield.
+
+        All constants are taken from the sampler instance: the evaluation weight per process type and the target map.
+        Which events are given is decided by the loop. A training loop gives an oversampled batch, a full pass gives a whole split.
+
+        Args:
+            sampler_inst (ProcessSampler): The sampler instance that is involved
+        """
         # weight of the evaluation phase space per process type, summed over all events of the process (all splits)
         self.eval_weights: dict[str, torch.Tensor] = sampler_inst.weights_aggregator_inst("product", "evaluation")
 
         # node of every process type in the one hot truth, ex. {"hh": 0, "tt": 1, "dy": 2}
         self.target_map: dict[str, int] = sampler_inst.target_map
+
         # hh is the signal, every other process type is background
         self.signal_types: tuple[str, ...] = ("hh",)
         self.background_types: tuple[str, ...] = tuple(name for name in self.target_map if name not in self.signal_types)
@@ -25,11 +37,14 @@ class YieldCalculator:
     def _compute_transfer_factor(self, event_weight: torch.Tensor, process_types: tuple[str, ...]) -> torch.Tensor:
         """
         Calculate the Transfer Factor which moves the yield of the given events to the total evaluation space.
-        It is the weight of the evaluation space divided by the weight of the given events.
+        The transfer factor is the weight of the evaluation space divided by the weight of the given events.
+
         The weight of the given events is always the sum of *event_weight*.
-        The given events are a batch in training and a whole split (training or validation) in a full pass.
-        The weight of the evaluation space is the sum over all events of the process, it is the same in both cases.
-        With this factor the yields of a batch and of a full pass lie on the same scale.
+        If given events are a batch in training mode then the transfer factor moves the yield of the oversampling batch to the evaluation space.
+        If given events are a whole split in a full pass then the transfer factor moves the yield of the split to the evaluation space.
+
+        For both cases, the weight of the evaluation space is the sum over all events of the process, it is a constant.
+        Using this factor the yields of a batch and of a full pass lie on the same scale.
 
         Args:
             event_weight (torch.Tensor): Filtered weight of the events of *process_types*, shape [event]
@@ -42,29 +57,27 @@ class YieldCalculator:
         """
         # ---- weight of the given events ----
         # this is a batch in training mode and a whole split in a full pass
-        # HINT: the same loss instance runs the full pass over the training AND over the validation split
-        # a stored sum of one split is wrong for the other split, so the sum is taken from the events
+
+        # HINT: the sum is taken from the given events and not from a stored constant
+        # the same loss instance runs the full pass over the training AND over the validation split
         # ex. train_ratio 0.75: the training split has 3 times the weight of the validation split
-        # with the validation sum the yields of the training pass were 3 times too large
-        batch_yield = torch.sum(event_weight)  # term 2
+        batch_yield = torch.sum(event_weight)
 
         # ---- weight of the evaluation space ----
         # this is the total weight of the evaluation space, so over all events of the process and not only a batch
         # it is the same constant for a batch and for a full pass, summed over the given process types
-        # HINT: the evaluation weight of the batch itself is NOT the weight of the evaluation space
-        # "sum(event_weight * evaluation_mask) / batch_yield" is only the share of the batch that lies inside it
-        # the yield then stays a sum over the batch and never reaches the scale of the whole space
-        # ex. batch size 2048 and nothing separated yet: the batch gave Z = 0.015, the full pass gave Z = 0.122
-        eval_yield = sum(self.eval_weights[name] for name in process_types)  # term 3
+
+        # HINT: the events of a batch that lie inside the evaluation space are NOT the evaluation space
+        # their weight is only the share of the batch inside it, the yield would stay on the scale of a batch
+        eval_yield = sum(self.eval_weights[name] for name in process_types)
 
         return eval_yield / batch_yield
 
-    def compute_yield(
+    def _compute_yield(
         self,
         prediction: torch.Tensor,
         truth: torch.Tensor,
         event_weight: torch.Tensor,
-        evaluation_mask: torch.Tensor,
         process_types: tuple[str, ...],
     ) -> torch.Tensor:
         """
@@ -76,21 +89,20 @@ class YieldCalculator:
             prediction (torch.Tensor): Prediction of the signal node, shape [bin, event] or [event]
             truth (torch.Tensor): One hot truth of all nodes, shape [event, node]
             event_weight (torch.Tensor): Product of all weights per event, shape [event]
-            evaluation_mask (torch.Tensor): Mask to describe evaluation events, shape [event]. Not used anymore,
-                the weight of the evaluation space is a constant, see _compute_transfer_factor.
             process_types (tuple[str, ...]): Process types whose events are selected, ex. ("hh",) or ("dy", "tt").
 
         Returns:
             torch.Tensor: Yield per bin, shape [bin]. A scalar for a prediction without bins.
         """
-        # select the events of the given process types, 1 for a selected event and 0 for every other event
-        # ex. ("dy", "tt") adds the truth columns of dy and tt, this selects every background event
+        # select all event weight of given process types, ex ("hh",) or ("dy", "tt")
         columns = [self.target_map[name] for name in process_types]
         selector = truth[..., columns].sum(dim=-1)
-
         selected_weight = selector * event_weight
+
+        # yield of batch of process type
         weighted_prediction = prediction * selected_weight
 
+        # transfer factor to move the yield of the batch to the evaluation space
         transfer_factor = self._compute_transfer_factor(event_weight=selected_weight, process_types=process_types)
         reduced_prediction = weighted_prediction.sum(dim=-1)
         return transfer_factor * reduced_prediction
@@ -100,13 +112,22 @@ class YieldCalculator:
         prediction: torch.Tensor,
         truth: torch.Tensor,
         event_weight: torch.Tensor,
-        evaluation_mask: torch.Tensor,
     ) -> torch.Tensor:
-        return self.compute_yield(
+        """
+        Signal yield: the yield of all signal types, moved to the evaluation space with one transfer factor.
+
+        Args:
+            prediction (torch.Tensor): Prediction of the signal node, shape [bin, event] or [event]
+            truth (torch.Tensor): One hot truth of all nodes, shape [event, node]
+            event_weight (torch.Tensor): Product of all weights per event, shape [event]
+
+        Returns:
+            torch.Tensor: Signal yield per bin, shape [bin]. A scalar for a prediction without bins.
+        """
+        return self._compute_yield(
             prediction=prediction,
             truth=truth,
             event_weight=event_weight,
-            evaluation_mask=evaluation_mask,
             process_types=self.signal_types,
         )
 
@@ -115,7 +136,6 @@ class YieldCalculator:
         prediction: torch.Tensor,
         truth: torch.Tensor,
         event_weight: torch.Tensor,
-        evaluation_mask: torch.Tensor,
     ) -> torch.Tensor:
         """
         Background yield of the OLD system: first sum over all background types, then transfer once.
@@ -132,16 +152,14 @@ class YieldCalculator:
             prediction (torch.Tensor): Prediction of the signal node, shape [bin, event] or [event]
             truth (torch.Tensor): One hot truth of all nodes, shape [event, node]
             event_weight (torch.Tensor): Product of all weights per event, shape [event]
-            evaluation_mask (torch.Tensor): Mask to describe evaluation events, shape [event]. Not used anymore.
 
         Returns:
             torch.Tensor: Background yield per bin, shape [bin]. A scalar for a prediction without bins.
         """
-        return self.compute_yield(
+        return self._compute_yield(
             prediction=prediction,
             truth=truth,
             event_weight=event_weight,
-            evaluation_mask=evaluation_mask,
             process_types=self.background_types,
         )
 
@@ -150,7 +168,6 @@ class YieldCalculator:
         prediction: torch.Tensor,
         truth: torch.Tensor,
         event_weight: torch.Tensor,
-        evaluation_mask: torch.Tensor,
     ) -> torch.Tensor:
         """
         Background yield of the NEW system: first transfer every background type on its own, then sum.
@@ -167,7 +184,6 @@ class YieldCalculator:
             prediction (torch.Tensor): Prediction of the signal node, shape [bin, event] or [event]
             truth (torch.Tensor): One hot truth of all nodes, shape [event, node]
             event_weight (torch.Tensor): Product of all weights per event, shape [event]
-            evaluation_mask (torch.Tensor): Mask to describe evaluation events, shape [event]. Not used anymore.
 
         Returns:
             torch.Tensor: Background yield per bin, shape [bin]. A scalar for a prediction without bins.
@@ -175,11 +191,10 @@ class YieldCalculator:
         # HINT: a type without any event in the given events has the weight 0, its transfer factor is then 0 / 0
         # the yield becomes nan and SignalEfficiency stops with "non finite significance"
         yield_per_type = [
-            self.compute_yield(
+            self._compute_yield(
                 prediction=prediction,
                 truth=truth,
                 event_weight=event_weight,
-                evaluation_mask=evaluation_mask,
                 process_types=(name,),
             )
             for name in self.background_types
@@ -191,21 +206,20 @@ class YieldCalculator:
         prediction: torch.Tensor,
         truth: torch.Tensor,
         event_weight: torch.Tensor,
-        evaluation_mask: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        s = self.signal_yield(
+        signal_yield_with_transfer_factor = self.signal_yield(
             prediction=prediction,
             truth=truth,
             event_weight=event_weight,
-            evaluation_mask=evaluation_mask,
         )
+
+        # TODO check which system is correct, talk with Marcel over this
         # HINT: two systems exist for the background, this line decides which one is used
         # background_yield_per_type: every type is moved to its own weight of the evaluation space (in use)
         # background_yield_combined: all types share one transfer factor (old system)
-        b = self.background_yield_per_type(
+        background_yield_with_transfer_factor = self.background_yield_per_type(
             prediction=prediction,
             truth=truth,
             event_weight=event_weight,
-            evaluation_mask=evaluation_mask,
         )
-        return s, b
+        return signal_yield_with_transfer_factor, background_yield_with_transfer_factor

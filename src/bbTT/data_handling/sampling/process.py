@@ -301,7 +301,8 @@ class ProcessSampleCursor:
         number (int, optional): Number of events to sample. Defaults to ``process.sample_size``.
         device (torch.device, optional): Device to move the gathered tensors to.
 
-        Returns (dict[str, torch.Tensor]): Sampled tensors keyed by attribute name, plus ``"sample_weights"``.
+        Returns (dict[str, torch.Tensor]): Sampled tensors keyed by attribute name, plus ``"sample_weights"``
+            and ``"composition_weights"``.
         """
         max_events = len(self.process)
         remaining = self.process.sample_size if number is None else number
@@ -332,7 +333,7 @@ class ProcessSampleCursor:
             )
 
     def peek(self, sample_from: tuple[str, ...], device=CPU_DEVICE) -> dict[str, torch.Tensor]:
-        """Return the last sampled batch again, without advancing the cursor."""
+        """Return the last sampled batch again, without advancing the cursor. Same keys as sample()."""
         if self.last_idx is None:
             raise RuntimeError("No batch has been sampled yet. Call sample() before peek().")
         return self.process.gather(
@@ -353,7 +354,7 @@ class ProcessSampleCursor:
             device: Device to move tensors to.
 
         Yields:
-            Dict of tensors for each requested attribute, plus "sample_weights".
+            Dict of tensors for each requested attribute, plus "sample_weights" and "composition_weights".
         """
         n = len(self.process)
         batch_size = n if batch_size == -1 else batch_size
