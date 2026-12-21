@@ -73,3 +73,12 @@ def asimov(s: torch.Tensor, b: torch.Tensor, unc_b: torch.Tensor, *args, **kwarg
 
     _asimov = torch.sqrt(2 * (part_1 - part_2))
     return _asimov
+
+
+# name of every formula, the names are the values of loss_config.SIGNAL_EFFICIENCY_LOSS_MODE
+# the loss and bbtt-asimov both pick their formula from here, so a name means the same formula everywhere
+asimov_functions = {
+    "full": asimov,
+    "no_unc": asimov_no_background,
+    "approximation": asimov_small_signal_and_no_background,
+}

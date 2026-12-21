@@ -33,6 +33,19 @@ def all_(target: Target) -> None:
     target.add_argument("--all", action="store_true", help="Everything the tool can show instead of a selection.")
 
 
+def asimov_mode(target: Target) -> None:
+    target.add_argument(
+        "--asimov-mode",
+        default="approximation",
+        choices=["approximation", "no_unc", "full"],
+        help=(
+            "Formula of the significance per bin, the names of loss_config.signal_efficiency.asimov_mode: "
+            "'approximation' is s / sqrt(s + b), 'no_unc' the Asimov formula without an uncertainty of the "
+            "background, 'full' the one with it. 'full' is not built yet and raises an error. (default: approximation)"
+        ),
+    )
+
+
 def batch_size(target: Target) -> None:
     target.add_argument(
         "--batch_size",
@@ -49,6 +62,18 @@ def before_cut(target: Target) -> None:
 
 def bind_all(target: Target) -> None:
     target.add_argument("--bind-all", action="store_true", help="Tensorboard listens on all interfaces instead of localhost only.")
+
+
+def binning(target: Target) -> None:
+    target.add_argument(
+        "--binning",
+        required=True,
+        choices=["linear", "logit"],
+        help=(
+            "How the bin edges are spaced between 0 and 1, like binning_config.binning_choice: 'linear' gives bins "
+            "of equal width, 'logit' gives bins of equal width in the logit of the score, they get narrow towards 0 and 1."
+        ),
+    )
 
 
 def checkpoint_src(target: Target) -> None:
@@ -254,8 +279,26 @@ def list_overrides(target: Target) -> None:
     )
 
 
+def min_background_fraction(target: Target) -> None:
+    target.add_argument(
+        "--min-background-fraction",
+        type=float,
+        default=1e-3,
+        metavar="FRACTION",
+        help=(
+            "Lower bound of the background per bin, as fraction of the total background, like "
+            "loss_config.signal_efficiency.min_background_fraction. Without it a bin with almost no background "
+            "gets a far too large significance. (default: 1e-3)"
+        ),
+    )
+
+
 def names(target: Target) -> None:
     target.add_argument("--names", nargs="+", metavar="NAME", default=None, help="Restrict to these entries (training names, run directories), glob patterns allowed ('lrscan-*').")
+
+
+def num_bins(target: Target) -> None:
+    target.add_argument("--num-bins", type=types.positive_int, default=10, help="Number of bins between 0 and 1, like binning_config.num_bins. (default: 10)")
 
 
 def num_threads(target: Target) -> None:
@@ -423,6 +466,16 @@ def scan(target: Target) -> None:
     )
 
 
+def scores(target: Target) -> None:
+    target.add_argument(
+        "--scores",
+        type=pathlib.Path,
+        required=True,
+        metavar="FILE",
+        help="Score file written by bbtt-evaluate with the head 'probabilities', relative to ${EVALUATION_DIR} or absolute.",
+    )
+
+
 def seed(target: Target) -> None:
     target.add_argument(
         "--seed",
@@ -487,3 +540,17 @@ def types_(target: Target) -> None:
 
 def yes(target: Target) -> None:
     target.add_argument("--yes", action="store_true", help="Skip the confirmation of --delete (for scripts).")
+
+
+def yield_scale(target: Target) -> None:
+    target.add_argument(
+        "--yield-scale",
+        type=float,
+        default=5.0,
+        metavar="FACTOR",
+        help=(
+            "How many times all events are the events of the score file. The file holds only one split, the "
+            "yields are scaled by this factor to the evaluation space of all events. A test fold of k_fold = 5 "
+            "holds one fifth of the events, so 5. (default: 5)"
+        ),
+    )

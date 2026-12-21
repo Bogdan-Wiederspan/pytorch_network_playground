@@ -286,6 +286,19 @@ training and validation by their position inside every era, fold and process. On
 `validation` are the events of the training only if it holds the same events in the same order as the own cache,
 e.g. swapped columns. With other datasets they are just the same shares, the network has seen none of these events.
 
+### Asimov significance of the scores
+`bbtt-asimov` reads one score file of `bbtt-evaluate` and prints the Asimov significance per bin and in total.
+The hh score is counted in hard bins, without kernels. The yields are built like in the Asimov training:
+all events of the file give the shape, and every process type is scaled to its weight of the evaluation space.
+
+```bash
+bbtt-asimov --scores my_first_run/<data hash>_my_first_run_fold0_seed100_test.pt --binning logit --num-bins 10
+```
+`--scores` is relative to `${EVALUATION_DIR}` or absolute, the file must be written with the head `probabilities`.
+`--binning` spaces the edges like a binned model does (`linear` or `logit`), `--asimov-mode` picks the formula
+(`approximation`, `no_unc`; `full` is not built yet). The file holds only one split, `--yield-scale` brings its
+yields up to all events: a test fold of `k_fold = 5` is one fifth of the events, so the default is 5.
+
 ### Export to .pt2
 
 Export a checkpoint to torch-export (`.pt2`) with a dynamic batch dimension.

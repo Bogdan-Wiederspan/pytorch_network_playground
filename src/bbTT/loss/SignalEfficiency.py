@@ -6,17 +6,11 @@ import torch
 
 from bbTT.loss.YieldCalculator import YieldCalculator
 from bbTT.monitoring import HookableMixin
-from bbTT.statistics.asimov import asimov, asimov_no_background, asimov_small_signal_and_no_background
+from bbTT.statistics.asimov import asimov_functions
 
 if TYPE_CHECKING:
     from bbTT.configs.loss_config import SignalEfficiencyLossConfig
     from bbTT.data_handling.sampling.sampler import ProcessSampler
-
-asimov_functions = {
-    "full": asimov,
-    "no_unc": asimov_no_background,
-    "approximation": asimov_small_signal_and_no_background,
-}
 
 
 class SignalEfficiency(HookableMixin, torch.nn.Module):
